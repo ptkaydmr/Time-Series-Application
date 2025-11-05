@@ -1,0 +1,796 @@
+---
+title: "Recitation 10"
+author: "STAT 497 & IAM 526"
+date: "15 December 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Forecasting in Time Series
+
+The one of the main objective of time series is forecasting. The idea behind this concept is summarized as predicting the future values of series $Y_t$ such as $Y_{t+1}$,$Y_{t+2}$ , ... based on the past values of the series which are $Y_1$,$Y_2$,...,$Y_t$. To do so, several forecasting methods have been suggessted in the literature especially after the introduction of ARMA model.
+
+<span style="color:darkred">**Exponential Smooting Method**</span> 
+
+It is one of the oldest, however, frequently used forecasting technique in the literature. This method describes the forecast values as a weigthed average of the available observations in the series where the weights are called smoothing parameters.
+
+This method is easy to apply and generally produces accurate forecast results. In the literature, there are three types of exponential smooting methods.(There are different version of them, but they are unique models not the models under ESM.) The appropriate type of the model changes based on components in the series.
+
+- Simple Exponential Smoothing
+
+- Holt’s Exponential Smoothing
+
+- Holt Winters Exponential Smoothing.
+
+There are several functions from various number of packages to fit exponential smoothing method in R.
+
+<span style="color:red">**Simple Exponential Smooting**</span> 
+
+It is a time series forecasting method for univariate data without a trend or seasonality. In other words, s.e.s should only be used for forecasting series that have **no trend or seasonality**.
+
+The exponential smoother generates a forecast at time t + 1 as follows;
+
+$S_{t+1}= \alpha Y_t + (1-\alpha)S_t$ where 
+
+- $\alpha$ is a constant between 0 and 1 called smoothing constant
+
+- $Y_t$ is the value of the observation at time t
+
+- $S_{t+1}$ is the forecast value of the smoothed observation at time t+1
+
+In this method, we have to choose best values for $\alpha$ and $S_0$ , and this is done by minimizing SSE like regression
+
+In order to obtain forecast values from simple exponential smoothing, use `ses` function under forecast package.
+
+**Example 1 :** In this example,we use "larain" dataset in `TSA` This dataset shows the annual rainfall amounts recorded in Los Angeles, California, for each year from 1878 to 1992. It will be used  to produce 10 year-ahead forecast of rainfall amount. 
+ 
+
+```{r,warning=FALSE}
+library(TSA)
+data(larain)
+larain
+```
+
+```{r}
+library(forecast)
+library(ggplot2)
+autoplot(larain,main="Time Series Plot for larain dataset")+theme_minimal()
+```
+
+Before start the analysis, we should divide our dataset into two parts which are train and test model being necessary for model validation.
+
+There is no certain rule for this process. You can use %80 the data as train, and left as test set. However, let’s follow the rules in your project. In this example, we keep last 23 observation as test set. 
+
+You can divide your series via different approaches. Either you can use data subsetting operator such as [] or you can use specific function.
+
+```{r}
+n=length(larain)*0.8
+n
+```
+
+```{r}
+train=ts(larain[1:92],start=1878)
+test=ts(larain[93:115],start=1970)
+length(test)
+```
+
+
+After diving your dataset, you use train dataset to fit the model and obtain the forecast.
+
+Now, fit the SES model to the data, and obtain the forecast values for the different 
+
+```{r}
+
+fit1 <- ses(train, alpha=0.2, initial="simple", h=23)
+fit2 <- ses(train, alpha=0.6, initial="simple", h=23)
+fit3 <- ses(train, h=23)
+```
+
+```{r}
+summary(fit1)
+```
+In this output, the column of point forecast shows your forecast values, which are exported by$mean and the following columns represents the forecast interval for each forecasted value for the different level of significance (80% and 95%, respectively).
+
+```{r}
+summary(fit3)
+```
+
+**Plotting Forecast Values**
+
+You can draw the forecast values with interval using autoplot function.
+
+```{r}
+autoplot(fit1,main="SES forecast with a=0.2")+theme_minimal()
+```
+However, it’s a better way to draw a forecast plot with the fitted values of the model. To do so, use autolayer to add fitted values and fitted to obtain fitted observations from the model.
+
+```{r}
+autoplot(fit1,main="SES forecast with alpha=0.2") +autolayer(fitted(fit1), series="Fitted") +
+  ylab("Annual Rain") + xlab("Year")+theme_minimal()
+```
+
+You can draw a line plot representing fitted values of more than one model.
+
+```{r}
+autoplot(fit1,main="SES Models with different alpha") +autolayer(fitted(fit1), series="alpha=0.2")+autolayer(fitted(fit2), series="alpha=0.6") +autolayer(fitted(fit3), series="alpha=0.99")+theme_minimal()
+
+```
+
+
+Here we are setting the value of alpha from 0.01-0.99 using the loop. We are trying to understand which level will be minimizing the RMSE test. We will see that 0.11 will be minimizing the most.
+
+```{r}
+# comparing our model
+alpha <- seq(.01, .99, by = .01)
+RMSE <- NA
+for(i in seq_along(alpha)) {
+  fit <- ses(train, alpha = alpha[i],
+             h = 23)
+  RMSE[i] <- accuracy(fit,
+                      test)[2,2]
+}
+RMSE
+```
+
+```{r}
+alpha
+```
+
+```{r}
+# convert to a data frame and
+# identify min alpha value
+alpha.fit <- data.frame(alpha, RMSE)
+alpha.fit
+```
+
+```{r}
+library(dplyr)
+alpha.fit %>% filter(RMSE == min(RMSE))
+```
+
+We will see that 0.09 will be minimizing the most. Optimal smoothing parameter is 0.09. We apply SES with alpha=0.09. 
+
+**Exercise :** Apply SES with alpha=0.09
+
+<span style="color:red">**Holt’s Method**</span> 
+
+Holt is an exponential smoothing method by performing weighting on past observations and estimate **trend** in data.
+
+Holt is a double exponential smoothing method has two smoothing parameters, alpha, and beta, which correspond to the level components and trend components. In the weighting parameters, the new value has a greater than previous observations. In addition, there is weighted to estimate the trend of data
+
+
+In R, to apply the Holt’s Method we are going to use the `holt()` function. Again we will understand the working principle of this technique using some examples. We are going to use the "goog" data set in "fpp2" package. “goog” dataset gives closing stock prices of GOOG from the NASDAQ exchange, for 1000 consecutive trading days between 25 February 2013 and 13 February 2017. will be used to produce 100 day-ahead forecast of stock prices.
+
+```{r,warning=FALSE}
+library(fpp2)
+goog
+```
+
+```{r}
+library(forecast)
+library(ggplot2)
+autoplot(goog,main="Time Series Plot of Stock Prices of GOOG")+theme_minimal()
+```
+Before start the analysis, we should divide our dataset into two parts which are train and test model being necessary for model validation. The first 800 observations (%80 of the data) are saved as train set. Left observations are saved as test set.
+
+```{r}
+train=ts(goog[1:800])
+test=ts(goog[801:1000])
+train
+```
+```{r}
+test
+```
+You can also use `window()` function.
+
+```{r}
+train=window(goog,end=800)
+test=window(goog,start=801)
+train
+```
+
+
+```{r}
+holt.goog <- holt(train, h = 200)
+autoplot(holt.goog)
+```
+
+In the above example, we did not set the value of alpha and beta manually. But we can do so. However, if we do mention any value for alpha and beta then automatically the `holt()` function will identify the optimal value. 
+
+```{r}
+holt.goog$model
+```
+
+
+```{r}
+accuracy(holt.goog, test)
+```
+
+The optimal value i.e. beta =0.0001 is used to remove errors from the training set. 
+
+We can tune our beta to this optimal value. Let us try to find the optimal value of beta through a loop ranging from 0.0001 to 0.5 that will minimize the RMSE test.
+
+```{r,warning=FALSE}
+# identify optimal alpha parameter
+beta <- seq(.0001, .5, by = .001)
+RMSE <- NA
+for(i in seq_along(beta)) {
+  fit <- holt(train,
+              beta = beta[i],
+              h = 200)
+  RMSE[i] <- accuracy(fit,
+                      test)[2,2]
+}
+ 
+# convert to a data frame and
+# identify min alpha value
+beta.fit <- data_frame(beta, RMSE)
+library(dplyr)
+beta.fit %>% filter(RMSE==min(RMSE))
+```
+
+**PERFORMANCE CRITERIAS**
+
+In order to compare the time series forecasting models, many number of accuracy criterias such as MASE, MAPE, MAE. are developed. In general, the smallest criteria value indicates the best forecasting performance. In R, luckily, we can calculate more than one criteria at same time using accuracy function.
+
+**Train Accuracy**
+
+This shows how much fitted values and observed values are close to each other.
+
+**Test Accucary**
+
+This shows how much the forecasted values are close to each other. (The important one!)
+
+Small error value => high accuracy => good forecast.
+
+
+<span style="color:red">**Holt-Winter’s Seasonal Method**</span> 
+
+The Holt-Winter’s Seasonal method is used for data with both seasonal patterns and trends. This method can be implemented either by using Additive structure or by using the Multiplicative structure depending on the data set. 
+
+- The Additive structure or model is used when the seasonal pattern of data has the same magnitude or is consistent throughout
+
+- The Multiplicative structure or model is used if the magnitude of the seasonal pattern of the data increases over time. It uses three smoothing parameters,- alpha, beta, and gamma.
+
+![](https://miro.medium.com/max/640/1*LdeXlKrgNkFUjOhnO4Zzaw.webp)
+
+
+
+In R, we use the decompose() function to perform this kind of exponential smoothing. We will be using the `qcement` data set to study the working of this technique.
+
+```{r,warning=FALSE}
+library(tidyverse)
+library(fpp2)
+qcement
+```
+
+qcement dataset gives total quarterly production of Portland cement in Australia (in millions of tonnes) from 1956:Q1 to 2014:Q1. Firstly  we create training and validation set
+
+```{r}
+qcement.train <- window(qcement, end = c(2012, 4))
+qcement.test <- window(qcement,start = c(2013, 1))
+
+autoplot(decompose(qcement))
+```
+```{r}
+length(qcement.test) # test data size = forecast value size
+```
+
+
+```{r}
+fit.hw<-hw(qcement.train, h=5, seasonal="additive")
+fit.hw$model
+```
+
+```{r}
+autoplot(fit.hw)
+```
+```{r}
+fit.hw2<-hw(qcement.train, h=5, seasonal="multiplicative")
+fit.hw2$model
+```
+
+```{r}
+autoplot(fit.hw2)
+```
+
+```{r}
+accuracy(fit.hw,qcement.test)
+```
+
+```{r}
+accuracy(fit.hw2,qcement.test)
+```
+
+**or Alternatively, Use ETS**
+
+Exponential Smoothing Methods are a family of forecasting models. They use weighted averages of past observations to forecast new values. The idea is to give more importance to recent values in the series. Thus, as observations get older in time, the importance of these values get exponentially smaller.
+
+Exponential Smoothing Methods combine Error, Trend, and Seasonal components in a smoothing calculation. Each term can be combined either additively, multiplicatively, or be left out of the model. These three terms (Error, Trend, and Season) are referred to as ETS.
+
+Exponential Smoothing Methods can be defined in terms of an ETS framework, in which the components are calculated in a smoothing fashion.
+
+As we can see, combining Error, Trend, and Season in at least three different ways gives us a lot of combinations. Let’s consider some examples.
+
+Using the taxonomy described at Forecasting: Principal and Practice, the three main components can be defined as:
+
+
+- Error: E
+
+- Trend: T
+
+- Season: S
+
+Moreover, each term can be used in the following ways:
+
+- Additive: A
+
+- Multiplicative: M
+
+- None: N (Not included)
+
+Thus, a method with additive error, no trend and no seasonality would be referred to ETS(A,N,N) — which is also known as Simple Exponential Smoothing with an additive error.
+
+Following the same reasoning, we have:
+
+- ETS(M,N,N): Simple exponential smoothing with multiplicative errors.
+
+- ETS(A,A,N): Holt’s linear method with additive errors.
+
+- ETS(M,A,N): Holt’s linear method with multiplicative errors.
+
+![](https://www.encora.com/hs-fs/hubfs/Picture3-Jun-15-2022-08-52-52-83-PM.png?width=977&name=Picture3-Jun-15-2022-08-52-52-83-PM.png)
+
+**But how can we decide how to best apply each of these components using the ETS framework?**
+
+Analyzing whether time series components exhibit additive or multiplicative behavior rests in the ability to identify patterns like trend, season, and error. And that’s the idea behind time series decomposition.
+
+In order to create an Additive Model that deals with error, trend, and seasonality, we are going to use the ets() function. Out of the 36 models, the `ets()` chooses the best additive model. For additive model, the model parameter of `ets()` will be ‘AAA’.
+
+
+```{r}
+library(forecast)
+qcement.hw <- ets(qcement.train, model = "AAA")
+summary(qcement.hw)
+```
+
+```{r}
+qcement.f1 <- forecast(qcement.hw, h = 5)
+autoplot(qcement.f1)
+```
+
+```{r}
+accuracy(qcement.f1,qcement.test)
+
+```
+
+**NOTE :** if we fit ets() function with model=ZZZ, the function decides type of the exponential smoothing method automatically.
+
+**Example 3:**Consider  "usmelec" data set under `fpp` containing monthly total electricity net generation. January 1973-October 2010 in USA.
+
+```{r,warning=FALSE}
+library(fpp)
+data(usmelec)
+usmelec
+```
+
+```{r}
+autoplot(usmelec,main="TS Plot of Total Monthly Electricity Net Generation",color="blue")+theme_minimal()
+
+```
+
+It is seen that it has seasonal behaviour over time and represents increasing pattern. Since it’s a monthly series, we will store last 12 observation as test data.
+
+
+
+```{r}
+usmelec_train<-window(usmelec,end=c(2009,10))
+usmelec_test<-window(usmelec,start=c(2009,11))
+usmelec_train
+```
+```{r}
+usmelec_test
+```
+
+Then, let us apply time series decomposition to analyze whether time series components exhibit additive or multiplicative behavior 
+
+
+```{r}
+autoplot(decompose(usmelec))
+```
+
+```{r}
+fit1=ets(usmelec_train,model="ZZZ") #The algorithm automatically decides type of the components.
+fit1
+```
+
+It is seen that our series has multiplicative error, additive trend and multiplicative seasonalty. Hence, ETS(M,A,M) is fitted.
+
+Obtain the forecast values using forecast function.
+
+```{r}
+fr1=forecast(fit1,h=12) #h represents the forecast horizons. i,e we  have 12 forecast observations. test set size = forecast size
+fr1
+```
+```{r}
+autoplot(fr1)+autolayer(fitted(fr1),series="fitted")+theme_minimal()
+```
+When you draw the plot of forecast values obtained from the forecast function, the forecast plot shows both forecast observations and prediction intervals on the same plot. We aim to find the method having narrower interval compared to others.
+
+We can observe almost perfetly match between fitted and observed values. Besides, the forecast values seems suitable with the rest of the data. Besides, its prediction interval is extremely narrow.
+
+Let’s also obtain forecast values from a different combination of exponential smoothing method.
+
+```{r}
+fit2=ets(usmelec_train,model='MMM')
+fr2=forecast(fit2)
+```
+
+```{r}
+autoplot(fr2)+autolayer(fitted(fr2),series="fitted")+theme_minimal()
+```
+
+```{r}
+accuracy(fr1,usmelec_test)
+```
+
+
+```{r}
+accuracy(fr2,usmelec_test)
+```
+
+
+<span style="color:darkred">**Forecasting with TBATS**</span> 
+
+The most popular time series forecasting models such as ARIMA, ETS are failed to produce accurate forecast values when the series includes
+
+- Multiple Seasonality
+
+- High Seasonal Frequency
+
+- Non-interger seasonality.
+
+In short, such classical time series model may be failed when the series has complex seasonality.
+
+Several models are suggested to overcome this problem and one of them is TBATS which is developed by De Livera, Hyndman, & Snyder (2011). The model name is an acronym for Trigonometric representation of seasonal component, Box-Cox Transformation, ARMA residuals, trend ans seasonal components. This model is especially works when the series suffer from non-integer seasonality since it uses the trigonometric seasonal components. The model also uses a combination of Fourier terms with an exponential smoothing state space model and a Box-Cox transformation, in a completely automated manner.
+
+The most advantage of this model is that it works efficient for the series having high or non-integer seasonality. However, the model works slowly for the long series.
+
+The model equations are given in your Lecture Note.
+
+TBATS model are fitted using `tbats()` function in `forecast` package.
+
+**Example 3**
+
+We will use `USAccDeaths` dataset which gives the total monthly accidental fatalities in the USA from 1973 to 1978.
+
+
+```{r}
+USAccDeaths
+```
+
+```{r}
+autoplot(USAccDeaths)
+```
+It seems that the series has seasonality, which is probably multiple seasonality
+
+we should divide our dataset into train and test sets. Since it’s a monthly series, keep last 12 observations as test data.
+
+```{r}
+train<-window(USAccDeaths,end=c(1977,12))
+train
+```
+
+```{r}
+test<-window(USAccDeaths,start=c(1978,1))
+test
+```
+
+
+```{r}
+library(gridExtra)
+g1<-ggAcf(train, lag.max = 48)  +theme_minimal()+ggtitle("ACF of Train")
+g2<-ggPacf(train,lag.max = 48)+theme_minimal()+ggtitle("PACF of Train")
+grid.arrange(g1,g2,ncol=2)
+```
+
+```{r}
+library(forecast)
+tbatsmodel<-tbats(train)
+tbatsmodel
+```
+
+It is hard to interpret TBATS output, however, we can obtain some useful information. For example, lambda=0.60 means that the data is transformed by $y^{0.6}$ function automatically to achieve stationary in variance. Therefore, we can say that **we don’t need to apply Box-Cox transformation before construct TBATS model**.
+
+Another thing that should be mentioned is the model parameters in TBATS model are decided via AIC criteria.
+
+Then, let’s draw the plot of the fitted values.
+
+```{r}
+autoplot(train,main="TS plot of Train with TBATS Fitted") +autolayer(fitted(tbatsmodel), series="Fitted") +theme_minimal()
+
+```
+
+The model fitted values almost matchs with the true values of the series as shown in the figure.
+
+After this plot, we can produce the 12 steps ahead forecast using `forecast()` function.
+
+```{r}
+tbats_forecast<-forecast(tbatsmodel,h=12)
+tbats_forecast
+```
+```{r}
+autoplot(tbats_forecast)+theme_minimal()
+```
+```{r}
+autoplot(tbats_forecast)+autolayer(test,series="actual",color="red")+theme_minimal()
+
+```
+
+```{r}
+accuracy(tbats_forecast,test)
+```
+
+
+
+# Model Identification and Paramater Estimation in Time Series Model
+
+<span style="color:darkred">**Fitting (S)ARIMA model**</span> 
+
+The steps for constructing an ARIMA or SARIMA model are as follows:
+
+1. Check whether the series are stationary or not , the series have outlier or not and determine if transformation is needed or not. This is done by examining the plot of the time series and looking for a trend or seasonal component. 
+
+2. If not stationary, identify the order of differencing that is needed to make the time series stationary or obtain detrended series  
+
+3. If the series have seasonal behaviour, 
+
+    - identify the period of the seasonal component of the time series. This is the number of time steps that make up a single seasonal cycle, such as 12 for monthly data or 4 for quarterly data. 
+
+    - Check whether the series have seasonal unit root or not. Identify the order of seasonal differencing that is needed to remove the seasonal component from the data. This is done by examining the seasonal unit root tests 
+
+4. Identify the order of the AR and MA components of the model. This is done by looking at the autocorrelation and partial autocorrelation plots of the differenced time series. Decide the order of the AR component according to the PACF and the order of the MA component according to the ACF
+
+5. Fit the (S)ARIMA model to the data using the identified orders of differencing, AR, and MA. This is typically done using a maximum likelihood estimation (MLE) approach, which estimates the model parameters that are most likely to have generated the observed data.
+
+6. Evaluate the model fit to ensure that it is adequate for making forecasts. This is done by comparing the observed and predicted values of the time series, as well as by examining diagnostic plots such as the residuals and the autocorrelation and partial autocorrelation plots of the residuals.
+
+7. Use the fitted (S)ARIMA model to make forecasts of the time series data. This is typically done by specifying a forecast horizon, which is the number of time steps into the future that you want to predict. The ARIMA model will then generate a forecast for each time step in the horizon.
+
+**Example**
+
+Consider `auscafe` dataset in `fpp2` package. The dataset shows the total monthly expenditure on cafes, restaurants and takeaway food services in Australia ($billion) between April 1982 and September 2017.
+
+```{r}
+library(fpp2)
+auscafe
+```
+Now , let see how the series change over time
+
+```{r}
+library(forecast)
+library(ggplot2)
+autoplot(auscafe)+theme_minimal()
+```
+
+The series have increasing trend so the series are not stationary. Also, the series have seasonal pattern
+
+```{r}
+library(gridExtra)
+g1<-ggAcf(auscafe)+theme_minimal()+ggtitle("ACF of Data")
+g2<-ggPacf(auscafe)+theme_minimal()+ggtitle("PACF of Data")
+grid.arrange(g1,g2,ncol=2)
+```
+
+ACF clearly indicates the linear decay on both non-seasonal and seasonal lags. It can be inferred that the series are not stationary.
+
+Then, we’ll divide the dataset into two parts which are train and test. Keep last 12 observations as the test data.
+
+```{r}
+traindata<-window(auscafe,end=c(2016,9))
+testdata<-window(auscafe,start=c(2016,10))
+length(traindata)
+length(testdata)
+```
+
+Then, apply Box-Cox transformation on our train data.
+
+```{r}
+lambda<-BoxCox.lambda(traindata)
+lambda
+```
+
+Optimal lambda is close to 0 so let us apply log transformation
+
+```{r}
+traindata2<-log(traindata)
+autoplot(traindata2)+theme_minimal()
+```
+
+The series shows increasing trend. Firstly, let us decide which type of trend exists in the series. For example, let us apply KPSS test
+
+```{r}
+kpss.test(traindata2,null="Level")
+```
+
+```{r}
+kpss.test(traindata2,null="Trend")
+```
+
+So, stochastic trend exists in the series. Because the series show a seasonal pattern, seasonal unit root test gives the more realistic results.
+
+```{r,warning=FALSE}
+library(pdR)
+test<-HEGY.test(traindata2, itsd=c(1,0,0))
+test$stats
+```
+
+As we said, we suffer from the existence of unit root, so we’ll take the differeces but how many?
+
+```{r}
+ndiffs(traindata2)
+```
+
+```{r}
+nsdiffs(traindata2)
+```
+
+To remove trend in the series, one seasonal and one regular differencing will be enough.
+
+Firstly, let us take regular difference of the series
+
+```{r}
+autoplot(diff(traindata2))
+```
+
+```{r,warning=FALSE}
+test2<-HEGY.test(diff(traindata2), itsd=c(0,0,0))
+test2$stats
+```
+
+```{r}
+ggAcf(diff(traindata2),lag.max = 72)
+```
+
+```{r,warning=FALSE}
+test3<-HEGY.test(diff(traindata2,12), itsd=c(0,0,0))
+test3$stats
+```
+
+```{r,warning=FALSE}
+test3<-HEGY.test(diff(diff(traindata2),12), itsd=c(0,0,0))
+test3$stats
+```
+
+```{r}
+autoplot(diff(diff(traindata2),12))
+```
+
+Now, the series are stationary. Let us look ACF and PACF of differenced series
+
+```{r}
+library(gridExtra)
+p1<-ggAcf(diff(diff(traindata2),12),lag.max = 72)
+p2<-ggPacf(diff(diff(traindata2),12),lag.max = 72)
+grid.arrange(p1,p2,ncol=2)
+```
+
+Therefore, we can suggest that
+
+- $SARIMA(2,1,3)(0,1,3)_{12}$
+
+- $SARIMA(1,1,3)(0,1,3)_{12}$
+
+After suggesting the candidate models, we’ll fit them and find the significant one.
+
+**How to fit them?**
+
+R uses maximum likelihood estimation (MLE) to estimate the ARIMA model. It tries to maximize the log-likelihood for given values of p, d, and q when finding parameter estimates so as to maximize the probability of obtaining the data that we have observed.
+
+```
+Arima(y, order = c(0, 0, 0), seasonal = c(0, 0, 0), xreg = NULL,
+  include.mean = TRUE, include.drift = FALSE, include.constant,
+  lambda = model$lambda, biasadj = FALSE, method = c("CSS-ML", "ML",
+  "CSS"), model = NULL, x = y, ...)
+```
+**Arguments**
+
+- y : a univariate time series of class ts.
+
+- order : A specification of the non-seasonal part of the ARIMA model: the three components (p, d, q) are the AR order, the degree of differencing, and the MA order.
+
+- seasonal: A specification of the seasonal part of the ARIMA model, plus the period (which defaults to frequency(y)). This should be a list with components order and period, but a specification of just a numeric vector of length 3 will be turned into a suitable list with the specification as the order.
+
+- method : Fitting method: maximum likelihood or minimize conditional sum-of-squares. The default (unless there are missing values) is to use conditional-sum-of-squares to find starting values, then maximum likelihood.
+
+There is another function `arima()` in R which also fits an ARIMA model. However, it does not allow for the constant c unless d=0, and it does not return everything required for other functions in the forecast package to work. Finally, it does not allow the estimated model to be applied to new data (which is useful for checking forecast accuracy). Consequently, it is recommended that `Arima()` be used instead. (Hyndman, R.)
+
+
+**Be careful! Don’t use the differenced data when fitting a model!**
+
+- Firstly, we start to consruct model with highest order  which is $SARIMA(2,1,3)(0,1,3)_{12}$
+
+```{r,warning=FALSE}
+fit1<-Arima(traindata2,order = c(2, 1, 3), seasonal = c(0, 1, 3))
+fit1
+```
+
+- Secondly, we will check the significance of the models. To do so, we will look at the last estimated parameters of each component. (AR and/or MA) For example, for $SARIMA(2,1,3)(0,1,3)_{12}$ , we will look at estimates of AR2,MA3,SMA3. If the ratio between these estimates and their standard errors (s.e) are greater than +2 or less than -2 , we can say that these parameters are significant and the model is significant.
+
+  - if $|\frac{estimate}{standard.error}| > 2$ , then the parameter is significant
+
+- Thirdly, let us decide whether the last estimated parameters of each component are significant or not.
+
+  - For AR(2), $\phi_2$ is not significant since $|\frac{-0.3260}{0.2441}| <2$
+  
+  - For MA(3), $\theta_3$ is not significant since $|\frac{0.0120}{0.0967}| < 2$
+
+  - For SMA(3), $\Theta_3$ is not significant since $|\frac{-0.0007}{0.0595}|< 2$
+  
+- Fourthly, we decrease the order SMA firstly 
+
+```{r}
+fit2<-Arima(traindata2,order = c(2, 1, 3), seasonal = c(0, 1, 2))
+fit2
+```
+- Now, $\phi_2$ and $\theta_3$ are not significant. Let us decrease the order of AR , then decrease the order of MA respectively
+
+```{r}
+# We only decrease AR order and we do p=1 , q=3 (same)
+fit3<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 2))
+fit3
+```
+It can be inferred that $\phi_1$ , $\theta_3$ and $\Theta_2$ are all significant so this model is also **significant**. That means, This model ($SARIMA(1,1,3)(0,1,2)_{12}$) is **appropriate** to obtain forecast values, but we should continue to investigate  in case we can find a better model. Now , let us investigate :
+
+- Now, we continue with decreasing the MA order of previous model ($SARIMA(2,1,3)(0,1,2)_{12}$) instead of decreasing AR order
+
+```{r}
+# We only decrease AR order and we do p=2 , q=2 (same)
+fit4<-Arima(traindata2,order = c(2, 1, 2), seasonal = c(0, 1, 2))
+fit4
+```
+It can be inferred that $\phi_2$  and $\Theta_2$ are  significant but $\theta_2$ is not significant. Therefore, let us decrease the order of MA
+
+
+```{r}
+# We only decrease MA order and we do  q=1 
+fit5<-Arima(traindata2,order = c(2, 1, 1), seasonal = c(0, 1, 2))
+fit5
+```
+It can be inferred that $\phi_2$ , $\theta_1$ and $\Theta_2$ are all significant so this model is also **significant**. That means, this model ($SARIMA(2,1,1)(0,1,2)_{12}$) is also **appropriate** to obtain forecast values.
+
+- Now, let us continue with another suggested model $SARIMA(1,1,3)(0,1,3)_{12}$
+
+```{r}
+fit6<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 3))
+fit6
+```
+- Now, $\phi_1$ and $\theta_3$ are significant but $\Theta_3$ is not significant. Let us decrease the order of SMA 
+
+```{r}
+fit7<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 2))
+fit7
+```
+We realized that fit7 is same as fit3
+
+Now , let us decide which one is better $SARIMA(1,1,3)(0,1,2)_{12}$ which is `fit3` or $SARIMA(2,1,1)(0,1,2)_{12}$ which is `fit5`:
+
+- If we have more than one significant model, find out Akaikie Information Criterion (AIC) for a set of models and investigate the models with lowest AIC values. Try Schwarz Bayesian Information Criterion (BIC) and investigate the models with lowest BIC values.
+
+- When estimating model parameters using maximum likelihood estimation, it is possible to increase the likelihood by adding additional parameters, which may result in over fitting. The BIC resolves this problem by introducing a penalty term for the number of parameters in the model. Along with AIC and BIC, we also need to closely watch those coefficient values and we should decide whether to include that component or not according to their significance level.
+
+- In addition to them, also consider one of the training error measures and pick the model having minimum one. Generally, a model having minimum AIC and/or BIC has the minimum training error measures. MAPE and MASE’s are the most commonly used accuracy measures in the literature.
+
+Now, let us look AIC, BIC of `fit3` and `fit5`
+
+```{r}
+fit3
+```
+
+```{r}
+fit5
+```
+Since $SARIMA(2,1,1)(0,1,2)_{12}$ has lower AIC and BIC, we continue our analysis with  $SARIMA(2,1,1)(0,1,2)_{12}$
+
+

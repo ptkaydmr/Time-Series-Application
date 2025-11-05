@@ -1,0 +1,897 @@
+---
+title: "Recitation 5"
+subtitle : "STAT 497 & IAM 526"
+author: "P. Aydemir"
+date: "10 November 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# **Introduction of Time Series Analysis in R**
+
+<span style="color:darkred">**1. Basic Terms**</span> 
+
+- To list all available packages, use `library()` command
+
+- To install the packages, use `install.packages()` command and write the name of the packages
+
+- For example , to load a package such as TSA, use `library(TSA)` command 
+
+```{r, warning=FALSE, }
+library()   #list all available packages#
+##install.packages("TSA")     #Install packages- TSA#
+library("TSA")     #Load packages - TSA#
+```
+
+- To learn the detail about the package, use “help” argument in library function
+
+```{r, warning=FALSE}
+library(help=TSA)
+```
+
+<span style="color:darkred">**2. The Structure of Time Series Data and Time Series Plot**</span> 
+
+
+<span style="color:darkblue">**Loading Time Series Data in R**</span> 
+
+There exist many time series dataset in R, let us look the some of them
+
+**Example 1 :** We firstly call larain dataset using `data()` function. This dataset shows the annual rainfall amounts recorded in Los Angeles, California, for each year from 1878 to 1992
+
+
+```{r}
+data(larain)
+larain
+```
+
+```{r}
+class(larain)
+```
+
+A time series data set in R should belong to a ts class.
+
+Start shows the starting time of the series, and end denotes the time where the series ends. The last output is the frequency and it is used to determine and/or understand the time class of the series. In general,
+
+* If the frequency is 1, you have annual (yearly) dataset.
+
+* If it is 4, you have quarterly dataset.
+
+* If it is 7, you may have daily series.
+
+* If it is 12, you have monthly dataset.
+
+* If it is 24, you may have hourly series.
+
+* If it is 52, you have weekly dataset.
+
+
+If you analyze a time series, you have to draw three main plots firstly.
+
+* Time Series Plot, to observe the behaviour of series over time
+
+* ACF, to check whether series is stationary or not and determine the model
+
+* PACF, to determine the model
+
+
+The easiest way of illustrating a time series, i.e drawing a time series plot, is use of `plot()` or `ts.plot()` functions.
+
+```{r}
+plot(larain,ylab='Inches',xlab='Year',type='o',main="Time Series Plot for larain dataset")
+```
+
+After drawing time series plot of the process, it is necessary to draw acf and pacf to go further.
+
+**For ACF**
+
+```{r}
+acf(larain,main="ACF of Larain")
+```
+
+All lags are in White Noise band
+
+**For PACF**
+
+```{r}
+pacf(larain,main="PACF of Larain")
+```
+
+All lags values are in White Noise band. Thus, larain data has White noise process
+
+There are altenative ways helping in producing modern time series plot.
+
+Drawing Time Series Plot, ACF and PACF with `forecast` package
+
+```{r, warning=FALSE}
+#install.packages('forecast')
+library(forecast)
+```
+
+```{r}
+autoplot(larain, colour = 'blue',main="TS Plot of Larain")
+```
+
+To draw ACF and PACF, we can use `ggAcf()` and `ggPacf()`
+
+```{r , warning=FALSE}
+#install.packages("gridExtra")
+library(gridExtra)
+p1<-ggAcf(larain,main="ACF of Larain")
+p2<-ggPacf(larain,main="PACF of Larain")
+grid.arrange(p1,p2,nrow=1)
+```
+
+**Example 2 :** We will call oil price dataset from R. It indicates  Monthly spot price for crude oil from January 1986 to January 2006
+
+
+```{r}
+data(oil.price)
+oil.price
+```
+
+```{r}
+plot(oil.price,ylab='price',xlab='Time',type='o')
+```
+
+```{r}
+autoplot(oil.price, colour = 'blue',main="TS Plot of Oil Price")
+```
+
+Now, let us look the ACF and PACF of oil price dataset
+
+```{r}
+par(mfrow=c(1,2))
+acf(oil.price,main="ACF of oil price")
+pacf(oil.price,main="PACF of oil price")
+
+```
+
+```{r}
+par(mfrow=c(1,2))
+acf(as.factor(oil.price),main="ACF of oil price")
+pacf(as.factor(oil.price),main="PACF of oil price")
+```
+
+Or you can use `ggAcf` and `ggPacf` function to draw ACF and PACF
+
+```{r, warning=FALSE}
+p1<-ggAcf(oil.price,main="ACF of Oil Price")
+p2<-ggPacf(oil.price,main="PACF of Oil Price")
+grid.arrange(p1,p2,nrow=1)
+```
+
+**Example 3 :** We will call UK gas dataset from R. It indicates  quarterly UK gas consumption from 1960Q1 to 1986Q4, in millions of therms.
+
+```{r}
+data("UKgas")
+UKgas
+```
+```{r}
+autoplot(UKgas, colour = 'red',main="TS Plot of UK gas consumption")
+```
+
+```{r, warning=FALSE}
+p1<-ggAcf(UKgas,main="ACF of UK Gas Consumption")
+p2<-ggPacf(UKgas,main="ACF of UK Gas Consumption")
+grid.arrange(p1,p2,nrow=1)
+```
+
+
+<span style="color:darkblue">**Reading Time Series Data in R**</span> 
+
+In order to read time series dataset in R, we use ts() function. The argument in this function should be another function such as `read.table()` if our dataset is in .txt format or we use `read.csv()` if our dataset is in .csv format.
+
+Also, we must determine start and frequency operators to identify the characteristcs of the process. Since the time period is automatically arranged for a given start and frequency values, we don’t need to specify an end point.
+
+Here, we’ll look at how to read a time series data set from different frequencies and file types. 
+
+```
+
+Before importing the data, please change working directory using `setwd()` function
+and the working directory should be place where your imported data is
+
+```
+
+First example,
+
+```{r}
+#setwd("G:/Drive'ım/2023-2024 FALL/STAT497-2023/Recitation 4")
+temp=ts(read.table("17130.txt",header=F),start=1950,frequency=12)
+temp
+```
+
+This dataset is the monthly Temperature Series of Ankara (Kecioren meteorological Station) from 1950 to 2006
+
+To see the variation of the temperature over time, let us draw the time series plot
+```{r}
+plot(temp, ylab='temperature',xlab='month',type='l')
+```
+
+To see the variation of the temperature over the specific time, we use `window()` argument in plot function
+
+```{r}
+plot(ts(window(temp,c(1980,1),c(1982,12),12)), ylab='temperature',xlab='month',type='l')
+
+```
+
+```{r}
+autoplot(temp, main="TS Plot of Temperature Data")
+```
+
+It is not stationary process because there exists seasonality
+
+
+<span style="color:darkblue"> **Simulating Time Series Dataset in R**</span> 
+
+Sometimes, you need to simulate your own time series dataset by using `arima.sim()` function.
+
+- **Simulating AR(1) process with sample size 400 with phi = 0.2**
+
+```{r}
+ar.sim1=arima.sim(list(order = c(1,0,0), ar = 0.2), n = 400)
+autoplot(ar.sim1,main="TS Plot of Simulated Data")
+```
+
+```{r}
+ggAcf(ar.sim1);
+ggPacf(ar.sim1);
+```
+
+- **Simulating non-stationary AR(1) or ARIMA(1,1,0) process with sample size 400 with phi = 0.5**
+
+```{r}
+set.seed(2)
+ar.sim2=arima.sim(list(order = c(1,1,0), ar = 0.5), n = 400)
+autoplot(ar.sim2,main="TS Plot of Simulated Data")
+```
+
+It is not stationary, it has increasing trend. It also displays some up’s and down’s which are the indication of stochastic trend.
+
+```{r}
+ggAcf(ar.sim2)
+```
+
+To remove stochastic trend , we need to apply differencing
+
+```{r}
+autoplot(diff(ar.sim2))
+```
+
+```{r}
+ggAcf(diff(ar.sim2))
+```
+
+```{r}
+ggPacf(diff(ar.sim2))
+```
+
+- **Simulating AR(2) process with phi(1) = 1.3 phi(2) = 0.4**
+
+```{r}
+ar.sim3=arima.sim(n = 200, list(order = c(2,0,0), ar = c(1.2,-0.5)))
+autoplot(ar.sim3,main="TS Plot of Simulated Data")
+```
+
+```{r, warning=FALSE}
+p1<-ggAcf(ar.sim3,main="ACF of Simulated Data")
+p2<-ggPacf(ar.sim3,main="PACF of Simulated Data")
+grid.arrange(p1,p2,nrow=1)
+```
+
+- **Simulating MA(1) process with theta = 0.8 **
+
+```{r}
+ma.sim1=arima.sim(list(order = c(0,0,1), ma = 0.8), n = 300)
+autoplot(ma.sim1,main="TS Plot of Simulated Data")
+```
+
+```{r, warning=FALSE}
+p1<-ggAcf(ma.sim1,main="ACF of Simulated Data")
+p2<-ggPacf(ma.sim1,main="PACF of Simulated Data")
+grid.arrange(p1,p2,nrow=1)
+```
+
+- **Simulating ARMA(1,1) process with theta(1) = 0.3 and phi=0.2 **
+
+```{r}
+arma.sim=arima.sim(n=400,list(order = c(1,0,1),ar=c(0.2),ma=c(0.5)))
+autoplot(arma.sim,main="TS Plot of Simulated Data")
+
+```
+```{r, warning=FALSE}
+p1<-ggAcf(arma.sim,main="ACF of Simulated Data")
+p2<-ggPacf(arma.sim,main="PACF of Simulated Data")
+grid.arrange(p1,p2,nrow=1)
+```
+
+- **Simulating Non-stationary model ARIMA**
+
+```{r}
+arma2sim=arima.sim(n=800,list(order = c(2,1,2),ar=c(1.1,-0.44),ma=c(1.7,-0.5)))
+autoplot(arma2sim,main="TS Plot of Nonstationary Simulated Data")
+
+```
+```{r, warning=FALSE}
+p1<-ggAcf(arma2sim,main="ACF of Simulated Data")
+p2<-ggPacf(arma2sim,main="PACF of Simulated Data")
+grid.arrange(p1,p2,nrow=1)
+```
+
+**Exercises :** Interpret the below time series plots
+
+a. 
+
+```{r}
+data("AirPassengers")
+autoplot(AirPassengers,y="air passenger")
+```
+
+b. 
+
+```{r}
+data("JohnsonJohnson")
+JohnsonJohnson
+```
+
+```{r}
+autoplot(JohnsonJohnson,y="Earning")
+```
+
+c. 
+
+```{r}
+data("nottem")
+autoplot(nottem,y="nottem")
+```
+
+# **Model Identification**
+
+In time series analysis, there are several ways to suggest a model for a given process. We will look at these ways in this part. However, before looking these ways, you should keep some key points in your mind.
+
+- To suggest a model for a series, it is preferred that the series must be stationary. However, it is not possible to suggest a model for non-stationary series. To suggest a model for non-stationary series, you have to make it stationary.
+
+- Do not forget to choose the best model having as few parameter as possible.
+
+- Many different models can fit to the same data. To select the most suitable one, we will use some well-known comparisons criterias such as AIC, SBC, BIC…. 
+
+&nbsp;&nbsp;&nbsp;**ACF and PACF**
+
+First method we use for model identification in Time Series is the ACF and PACF.
+
+If you remember our previous lectures, ACF is used to decide MA order of the process and PACF is used to decide AR order of the process.
+
+```{r}
+w=ts(read.table("W.txt",header=F), start=1818)
+autoplot(w, y="w")
+```
+
+The process seems stationary around mean 10.
+
+Now, look at ACF and PACF.
+
+```{r, warning=FALSE}
+p1<-ggAcf(w,main="ACF of W Data")
+p2<-ggPacf(w,main="PACF of W Data")
+grid.arrange(p1,p2,nrow=1)
+```
+
+It can be said that AR(3) may be the appropriate model for the given series. However, in such cases, it is possibe to suggest more model.
+
+&nbsp;&nbsp;&nbsp;**The Extended Sample Autocorrelation Function (ESACF)**
+
+The extended sample autocorrelation function (ESACF) method can tentatively identify the orders of a stationary or nonstationary ARMA process based on iterated least squares estimates of the autoregressive parameters. 
+
+In the EACF table, the cross represents non-significant p value for your order and the circle represents significant p value for your order.
+
+```{r}
+library(TSA)
+eacf(w)
+```
+
+This method suggests that ARMA(2,1).
+
+&nbsp;&nbsp;&nbsp;**Minic Table**
+
+```{r, warning=FALSE}
+#install.packages("caschrono")
+library(caschrono)
+armaselect(w)
+```
+Select the model with minimum sbc.
+
+# Nonstationary Time Series Model
+
+Many series exhibit nonstationarity that can be explained by integrated ARMA models. The nonstationarity will frequently be apparent in the time series plot of the series especially plot of the series and ACF.
+
+In time series, one of the reason for existing non-stationary are trend. In time series, there exist two types of trend deterministic trend (or trend stationary) and stochastic trend (regular unit root)
+
+Inspection of the ACF serves as a rough indicator of whether a trend is present in a series. A slow decay in ACF is indicative of a large characteristic root; a true unit root process, or a trend stationary process.
+
+KPSS test can help to determine whether a system contains a trend and whether the trend is deterministic or stochastic.
+
+<span style="color:red">**KPSS Test**</span> 
+
+In time series analysis, KPSS tests are used for testing a null hypothesis that an observable time series is stationary around a deterministic trend (i.e. trend-stationary) against the alternative of a unit root.
+
+It consists of two stages. The first one is to check whether the process is stationary or not. In this case, we will consider this following hypothesis.
+
+- H0: The process is stationary. 
+
+- H1: The process is not stationary.
+
+```
+
+If H0 is rejected at the first step, this following hypothesis is used for the second step of the test !
+
+```
+
+- H0: There is a deterministic trend
+
+- H1: There is a stochastic trend.
+
+<span style="color:darkblue">**Example for Deterministic Trend**</span> 
+
+```{r, warning=FALSE}
+#install.packages("fpp2)
+library(fpp2)
+data(austa)
+austa
+```
+
+This dataset shows the total number of international visitors to Australia each year from 1980 to 2015.
+
+```{r}
+library(forecast)
+autoplot(austa,main="Total Annual International Visitors to Australia")
+```
+Increasing trend with an almost straight line that is an indication of deterministic trend.
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(austa)
+p2<-ggPacf(austa)
+grid.arrange(p1,p2,nrow=1)
+```
+
+ACF has slow decay being indication of non-stationary.
+
+Therefore, it may be concluded that there is a deterministic trend. However it is better to check it via KPSS test.
+
+```{r, warning=FALSE}
+library(tseries)
+kpss.test(austa,null=c("Level"))
+```
+
+Since p value is less than alpha, we reject H0. That means we don’t have enough evidence to claim that the process is stationary. 
+
+Since we concluded that the series is not stationary, now we apply KPSS test a second time to determine which kind of trend exists in the series 
+
+```{r}
+kpss.test(austa,null=c("Trend"))
+```
+
+Since p value is greater than alpha, we failed to reject H0
+. That means we don’t have enough evidence to claim that the process has stochastic trend.
+
+When we have deterministic trend, we should remove the trend using **detrending**. Detreding is applied by simple linear trend model. In other words, we regress $Y_t$ on $t$
+.
+
+First, we should know how to produce $t$ variable.
+
+```{r}
+time(austa)
+```
+
+```{r}
+fit=lm(austa~time(austa)) # regress y values on time
+summary(fit)
+```
+
+In order to have deterministic trend, time variable in the model must be significant.
+
+The model is significant. (p-value: < 2.2e-16)
+
+Range of residuals are between (-3,3) . It means probably the residuals don’t have outlier observations.
+
+Time variabe is significant (<2e-16) we have deterministic trend.
+
+In that case, we need to consider residuals of the model, and suggest the appropriate model for process using the residuals of the model. Since then, the residuals are called **Detrended Series**
+
+```{r}
+res<-ts(rstudent(fit))
+autoplot(res, y='Standardized Residuals',x='Time',main="TS Plot of Detrended Series")
+```
+
+It seems that the residuals seems stationary around zero.
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(res)
+p2<-ggPacf(res)
+grid.arrange(p1,p2,nrow=1)
+```
+
+Because ACF has exponential decay and PACF cuts off lag 1 , the proposed model is     **AR(1)**
+
+<span style="color:darkblue">**Example for Stochastic Trend**</span> 
+
+```{r}
+library(fpp2)
+data("goog200")
+goog200
+```
+
+This dataset demonstrate closing stock prices of GOOG from the NASDAQ exchange, for 1000 consecutive trading days between 25 February 2013 and 13 February 2017.
+
+```{r}
+autoplot(goog200,main="Change of Closing stock prices of GOOG over time")
+```
+
+There is an increasing trend, but the trend is not straight line so the series have stochastic trend.
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(goog200)
+p2<-ggPacf(goog200)
+grid.arrange(p1,p2,nrow=1)
+```
+ACF shows linear decay so the series is not stationary. 
+
+Therefore, it may be concluded that there is a stochastic trend. However it is better to check it via KPSS tests.
+
+```{r,warning=FALSE}
+kpss.test(goog200,null=c("Level"))
+```
+
+Since p value is less than alpha, we reject H0. That means we don’t have enough evidence to claim that the process is stationary. 
+
+Since we concluded that the series is not stationary, now we apply KPSS test a second time to determine which kind of trend exists in the series 
+
+```{r, warning=FALSE}
+kpss.test(goog200,null=c("Trend"))
+```
+
+Since p value is less than alpha, we reject H0. Therefore, we have enough evidence to conclude that the series have stochastic trend.
+
+
+In order to remove stochastic trend, we apply differencing method. To take the difference of the series, use `diff()` function. This function creates the following series
+
+$$
+Δ Y_t=Y_t-Y_{t-1}
+$$
+
+After taking the difference of the object, it is called **Differenced Series**
+
+```{r}
+dif=diff(goog200)
+autoplot(dif,main="TS Plot of Differenced Series")
+```
+
+Differenced series seems mean stationary around zero mean.
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(dif)
+p2<-ggPacf(dif)
+grid.arrange(p1,p2,nrow=1)
+```
+
+By looking ACF and PACF we can suggest ARIMA(0,1,0) or ARIMA(7,1,0)
+
+**1** : stands for number of difference to achieve stationary.
+
+<span style="color:darkblue">**Overdifferencing**</span> 
+'
+Overdifferencing is the situation where we take difference of the series even though you don't need it
+
+In this case, you will have white noise terms where you cannot suggest a model or not stationary series because of overdifferencing. 
+
+<span style="color:darkblue">**Non-Stationary in Variance**</span> 
+
+If the process is non-stationary in mean, it is also non-stationary in variance. To solve this problem, we apply delta method using **box-cox** or **power transformation**.
+
+To decide type of the transformation we consider generated λ
+ value.
+
+- If λ=0, we need to apply log(y) transformation where y is the series.
+
+- If λ is -0.5 or 0.5, you can apply $y^{-0.5}$ or $y^{0.5}$ where y is the series.
+
+- If λ is -1, apply $y^{−1}$
+
+- If it is 1, no need transformation.
+
+Variance stabilizing transformation is only for positive series. If your series has negative values, then you need to add each value with a positive number so that all the values in the series are positive. Now, you can search for any need for transformation.
+
+```
+!! It should be performed before any other analysis such as differencing.
+
+!! If you apply power transformation, you need to do back transformation after obtaining forecast values through transformed series.
+```
+```{r}
+data(airpass)
+autoplot(airpass)
+```
+
+```{r,warning=FALSE}
+library(TSA)
+BoxCox.ar(airpass,method = c("yule-walker"))
+```
+
+In this case, we generate a lambda value with respect to yule-walker method. Since range of λ includes 0, log transformation seems appropriate.
+
+```{r}
+BoxCox.ar(airpass,method = c("ols"))
+```
+
+In this case, we generate a lambda value with respect to ols method. Since range of λ
+ includes 1/2, $y^{0.5}$ transformation seems appropriate.
+ 
+```{r}
+autoplot(log(airpass))
+```
+```{r}
+autoplot(sqrt(airpass))
+```
+
+When you want to transform the series for specific value of lambda, use following codes
+
+```{r}
+library(forecast)
+lambda <- BoxCox.lambda(airpass)
+lambda
+```
+
+```{r}
+trans<-BoxCox(airpass,lambda)
+autoplot(trans)
+```
+
+# Unit Root Test
+
+It is known that unit root causes non-stationary system, and there are several statistical tests to check existence of unit root in the system. For example,
+
+- KPSS Test
+
+- Augmented Dickey Fuller (ADF) Unit Root Test.
+
+- Philip Perron (PP) Test.
+
+<span style="color:darkblue">**Augmented Dickey Fuller (ADF) Test**</span> 
+
+The hypotheses of ADF test are as follows: 
+
+- $H_0$ : The process has unit root (non-stationary)
+
+- $H_1$ : The process is stationary.
+
+A various number of packages are used to conduct this test in R. Here some of them are,
+
+**"fUnitRoots" Package**
+
+The `adfTest()` from the fUnitRoots package will do a Augmented Dickey-Fuller test. 
+
+The syntax of the function is
+
+```adfTest(x, lags = 1, type = c("nc", "c", "ct"), title = NULL,description = NULL)```
+
+- x are your data.
+
+- description a character string which allows for a brief description.
+
+- lags the maximum number of lags used for error term correction.
+
+- title a character string which allows for a project title.
+
+- type a character string describing the type of the unit root regression. Valid choices are “nc” for a regression with no intercept (constant) nor time trend, and “c” for a regression with an intercept (constant) but no time trend, “ct” for a regression with an intercept (constant) and a time trend. **The default is “c”**.
+
+**"tseries" Package**
+
+The `adf.test()` from the tseries package will do a Augmented Dickey-Fuller test.
+
+The syntax of the function is
+
+```adf.test(x, alternative = c("stationary", "explosive"),
+         k = trunc((length(x)-1)^(1/3)))```
+
+<span style="color:darkblue">**Philips-Perron Unit Root Test**</span> 
+
+It is a similar test to ADF. The main difference between PP Test and ADF is the way of dealing with serial correlation and heteroskedasticity in the errors. The test usually gives same conclusion with ADF.
+
+The hypothesis for PP Test is ;
+
+- $H_0$ : The process has unit root (non-stationary/stoch. trend)
+
+- $H_1$ : The process does not have unit root.
+
+PP Test is more robust to general forms of heteroskedasticity in the error term at
+
+As ADF test, there are several package for this test in R. Here is some of them,
+
+**"tseries" Package**
+
+The `pp.test` from the tseries package will calculate the Phillips-Perron test for the null hypothesis that the process has a unit root.
+
+The syntax of the function is
+
+```pp.test(x, alternative = c("stationary", "explosive"),type = c("Z(alpha)", "Z(t_alpha)"), lshort = TRUE)```
+
+- x: a numeric vector or univariate time series.
+
+- alternative: indicates the alternative hypothesis and must be one of “stationary” (default) or “explosive”. You can specify just the initial letter.
+
+- type: indicates which variant of the test is computed and must be one of “Z(alpha)” (default) or “Z(t_alpha)”.
+
+- lshort: a logical indicating whether the short or long version of the truncation lag parameter is used.
+
+**"stats" Package**
+
+The `PP.test` from the stats package will calculate the Phillips-Perron test for the null hypothesis that the process has a unit root.
+
+```PP.test(x, lshort = TRUE)```
+
+- x: a numeric vector or univariate time series.
+
+- lshort: a logical indicating whether the short or long version of the truncation lag parameter is used.
+
+The decision is made by looking at p value in all of these tests
+
+<span style="color:red">**Application for Detecting the Unit Root of Time Series**</span> 
+
+In this part, we will use NelPlo dataset in R. The dataset contains the fourteen U.S. economic time series used by Nelson Plosser. 
+
+```{r}
+data(NelPlo)
+head(NelPlo)
+```
+
+Because we apply univariate time series analysis, we only use one of the variables of NelPlo dataset. For example, let us use stock prices. 
+
+As it is seen, there exists missing values in stock price variable so we firstly omit the NA values from the data
+
+```{r}
+stock = ts(na.omit(NelPlo[, "stock.prices"]))
+autoplot(stock,main="Change of Stock Prices over time")
+```
+
+Time series plot shows that there is an increasing trend so the stock prices series are not stationary. **Time series plot shows that the mean of stock prices is not equal 0**
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(stock)
+p2<-ggPacf(stock)
+grid.arrange(p1,p2,nrow=1)
+```
+
+ACF shows slow decay This is indicator of nonstationary.
+
+Now, I would like to test whether it has unit root or not using ADF test.
+
+Before applying ADF test, find the mean of the series.
+
+```{r}
+mean(stock)
+```
+
+Because time series plot of the process shows that the mean of stock prices is not 0 or close to 0. In such cases, we will prefer to use **ADF test with c**
+
+In `adfTest()`, type="c" and lags=1 should be written.
+
+**Note :** The reason why I select lags=1 is that only 1st lag is significant in PACF. 
+
+```{r}
+#install.packages("fUnitRoots")
+library(fUnitRoots) #call library from CRAN
+adfTest(stock, lags=1, type="c") 
+```
+
+Since p value is greater than α=0.05 , we fail to reject $H_0$: The series is not stationary
+
+It means that we don’t have enough evidence to claim that we have a stationary system.
+
+Now, we add trend term to the model and test the hypothesis that.
+
+- $H_0$ : There is a stochastic trend  & $H_1$ : There is a deterministic trend.
+
+```{r}
+adfTest(stock, lags=1, type="ct") 
+```
+
+Since p value is greater than α=0.05 , we fail to reject H0. It means that we have non stationary system having stochastic trend. Therefore, we apply differencing using `diff` function.
+
+```{r}
+dif.stock=diff(stock)
+autoplot(dif.stock)+labs(title="TS Plot of Series with a regular differencing")
+```
+
+The process looks like stationary around mean 0. Now, we want to be sure by applying unit root test.
+
+When you apply ADF test on differenced series, use unit root test with no drift aka constant term, **i.e type="nc"**. Differencing makes the constant part zero.
+
+```{r,warning=FALSE}
+adfTest(dif.stock, type="nc")
+```
+
+Since p value is less than $\alpha$, we reject $H_0$. We have enough evidence to conclude that differenced series are stationary. 
+
+**IMPORTANT:** Because the series is stationary, do not need to apply ADF with type="ct"
+
+Let’s check the process with PP Test and compare the results
+
+```{r}
+library(tseries)
+pp.test(stock)
+```
+
+Since p value is greater than α=0.05 , we fail to reject H0
+. It means that we don’t have enough evidence to claim that we have a stationary system.
+
+```{r}
+pp.test(dif.stock) #differenced series
+```
+
+Since p value is less than α, we reject H0. We can conclude that the differenced series is stationary.
+
+**Exercise:** Let us apply KPSS test for stock price series
+
+```{r}
+kpss.test(stock,null="Level")
+```
+
+```{r}
+kpss.test(stock,null="Trend")
+```
+
+According to KPSS test the series has stochastic trend.
+
+```{r}
+kpss.test(diff(stock),null="Level")
+```
+
+Differenced series is stationary
+
+Now, let us decide the name of the process using ACF/PACF, EACF and Minic table
+
+<span style="color:red">**1. ACF/PACF**</span> 
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(dif.stock)
+p2<-ggPacf(dif.stock)
+grid.arrange(p1,p2,nrow=1)
+```
+
+By looking at both plots, we can suggest ARIMA(1,1,1).
+
+<span style="color:red">**2. EACF**</span> 
+
+```{r}
+library(TSA)
+eacf(dif.stock)
+```
+
+ARIMA(2,1,2)
+
+<span style="color:red">**3. Minic Table**</span> 
+
+```{r}
+#install.packages("caschrono")
+library(caschrono)
+armaselect(dif.stock)
+```
+
+Select the model with minimum sbc.
+
+ARIMA(0,1,0)
+
+
+<span style="color:red">**3.auto.arima**</span> 
+
+```{r}
+library(forecast)
+auto.arima(stock) #original series 
+```
+
+ARIMA(0,1,1)
+

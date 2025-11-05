@@ -1,0 +1,628 @@
+---
+title: "Recitation 7"
+author: "STAT 497 & IAM 526"
+date: "24 November 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Exploratory Data Analysis
+
+Exploratory Data Analysis (EDA) is an approach of analyzing datasets to summarize their main characteristics, often using statistical graphics and other data visualization methods. Various statistical models can be used or not, but primarily EDA is used for seeing what the data can tell us beyond the formal modeling or hypothesis testing task.
+
+
+In this lecture, Australian Beer Production dataset will be used  to produce 12 month ahead forecast of beer production. However, before producing 12 month ahead forecast, we should conduct Exploratory Data Analysis using monthly beer production dataset
+
+<span style="color:darkred">**Read the Dataset**</span> 
+
+```{r}
+beer<-read.csv("beer.csv",header = TRUE)
+names(beer)<-c("month","beer") # change the column names
+```
+To see first 6 rows of the data, we use `head()`function
+
+To see last 6 rows of the data, we use `tail()`function
+
+```{r}
+head(beer)
+tail(beer)
+```
+
+```{r}
+class(beer)
+```
+
+Beer dataset is in data.frame form. To convert it time series format we use `ts()` function
+
+```{r}
+beer2<-ts(beer[,2],start=c(1956,1),frequency=12 )
+beer2
+```
+
+```{r}
+sum(is.na(beer2))
+```
+
+There is no missing observation in the data.
+
+<span style="color:darkred">**Descriptive Statistics**</span>
+
+Firstly, it is needed to look the structure of the Australian beer production data. The descriptive statistics of the monthly Australian beer production were examined.
+
+```{r}
+summary(beer2)
+```
+```{r}
+sd(beer2)
+```
+
+Descriptive statistics show that the mean and median are close to each other , the standard deviation is high so the data is a little overspread. 
+
+<span style="color:darkred">**Time Series Plots**</span>
+
+**Time series Plot**
+
+
+We draw time series plot to demonstrate the general overview of Australian beer production between January 1956 and August 1995. To draw time series plot, we can use `autoplot()`function
+
+```{r}
+library(forecast)
+autoplot(beer2,main="Time Series Plot of Monthly Beer Production in Australia",col="red")
+```
+
+The series is  nonstationary because it has trend which means long term increase or decrease in data. In this series, there exist increasing trend so the series may have unit root problem which is stochastic trend. Also, the series shows the seasonal behaviour which are cycles that repeat regularly over time.
+
+Or we can use `ggplotly()` to create interactive time series plot. For this, we use original beer data
+
+```{r}
+head(beer)
+```
+```{r}
+str(beer)
+```
+
+We need to change the format of "month" variable to Date format
+```{r}
+# Change Factor to Date format
+beer$month <- paste(beer$month, "01", sep="-")
+head(beer)
+```
+
+```{r}
+# Select only relevant columns in a new dataframe
+beer$month <- as.Date(beer$month,format="%Y-%m-%d")
+head(beer)
+```
+
+
+Then, we load required packages
+```{r, warning=FALSE}
+# Libraries
+library(ggplot2)
+library(dplyr)
+library(plotly)
+#install.packages("hrbrthemes")
+library(hrbrthemes)
+```
+
+
+```{r}
+# Usual area chart
+p <- beer %>%
+  ggplot( aes(x=month, y=beer)) +
+  geom_area(fill="#69b3a2", alpha=0.5) +
+  geom_line(color="#69b3a2") +
+  ylab("Beer Production") + labs(title="Time Series Plot of Monthly Beer Production in Australia")+
+  theme_ipsum()
+
+# Turn it interactive with ggplotly
+p <- ggplotly(p)
+p
+```
+
+**Monthly Boxplot**
+
+Now, we want to see the distribution of beer production in each month. Therefore, we can draw box plot for each month . In this box plot, X axis gives the month value and y axis gives the beer production value
+
+```{r}
+cycle(beer2) #gives the positions in the cycle of each observation.
+```
+
+
+```{r}
+boxplot(beer2~cycle(beer2),xlab="month",ylab="beer production") #Box plot across months to explore seasonal effects
+```
+
+
+Since the median values for each month are not equal to each other, it appears that we have a seasonal component each year. Also, we see that there are no outliers present.
+
+
+In order draw boxplot using `ggplot2` , We firstly convert month variable  (Year - Month ) to 2 separate columns (Year , Month). For this, we use `mutate()` function in `dplyr` package
+
+```{r}
+head(beer)
+```
+
+```{r}
+beer3<- beer %>% dplyr::mutate(year = lubridate::year(month), month = lubridate::month(month))
+head(beer3)
+```
+
+```{r}
+str(beer3)
+```
+
+To draw box plot by ggplot, month and year columns should be categorical variable so we change the data type of these variables as factor
+
+```{r}
+beer3$month<-as.factor(beer3$month)
+beer3$year<-as.factor(beer3$year)
+```
+
+```{r}
+bp <- ggplot(beer3, aes(x=month, y=beer, fill=month)) + 
+  geom_boxplot()+
+  labs(title="Boxplot Across Months",x="Month", y = "beer")
+bp
+```
+
+```{r}
+bp <- ggplot(beer3, aes(x=year, y=beer, fill=year)) + 
+  geom_boxplot()+
+  labs(title="Boxplot Across Years",x="year", y = "beer")
+bp
+```
+or 
+
+![](boxplot.png)
+The above plot suggests that the series has a significant trend. Every year sales are increasing.
+
+**Monthly Beer Production By Year**
+
+```{r}
+head(beer3)
+```
+We firstly draw time series plot of monthly beer production for all year
+
+```{r}
+ggplot(beer3, aes(as.numeric(as.character(month)), beer)) + geom_line(aes(colour = year))+xlab("month")
+```
+
+Since the plot may be confusing, we can divide the year into 3 groups. For example: 
+
+- The first time series plot belongs to the beer production values from 1956 to 1967.
+
+- The second time series plot belongs to the beer production values from 1968 to 1979.
+
+- The second time series plot belongs to the beer production values from 1979 to 1995.
+
+
+```{r}
+beer4<-beer3[1:144,]
+ggplot(beer4, aes(as.numeric(as.character(month)), beer)) + geom_line(aes(colour = year))+xlab("month")
+```
+
+
+```{r}
+beer5<-beer3[145:288,]
+ggplot(beer5, aes(as.numeric(as.character(month)), beer)) + geom_line(aes(colour = year))+xlab("month")
+```
+
+
+```{r}
+beer6<-beer3[288:476,]
+ggplot(beer6, aes(as.numeric(as.character(month)), beer)) + geom_line(aes(colour = year))+xlab("month")
+```
+
+
+
+**INTERPRETATION :**  It can be understood from the time series plot for each year that the beer production values have increased over time because the lines for each year are not overlapping so we can say that there is a increasing trend. The shape of the line is almost the same in each year. This indicates that the series repeats itself every year, so the series show seasonal pattern.
+
+# Seasonal Time Series
+
+A seasonal pattern occurs when a time series is affected by seasonal factors such as the time of the year or the day of the week. Seasonality is always of a fixed and known frequency.
+
+**Example :** We use `electricity` dataset in TSA package. The data is  Monthly U.S. electricity generation dataset from January 1973 to December 2005 
+
+```{r, warning=FALSE}
+library(TSA)
+data("electricity")
+electricity
+```
+
+```{r}
+autoplot(electricity,main="Time Series Plot for Monthly U.S. Electricity Generation dataset")
+```
+
+The series is not stationary because there exist trend. In addition, the series shows seasonal behaviour because the series repeats itself after a regular time period.
+
+Furthermore, the plot indicates that the series have increasing variance. This violates the stationarity. Due to the situation where existing the nonconstant variance of the series, firstly we need to apply variance stabilizing transformation . For this, `BoxCox.lambda()` function in forecast package is applied. This function give the optimal lambda value
+
+```{r}
+lambda <- BoxCox.lambda(electricity)
+lambda
+```
+
+The optimal lambda value is -0.44.
+The transformed series is $y^{-0.44}$.
+
+```{r}
+elect<-BoxCox(electricity,lambda)
+```
+
+
+```{r}
+autoplot(elect,main="Time Series Plot for transformed Monthly U.S. Electricity Generation dataset")
+```
+
+As it is seen that transformed series is not stationary because of the increasing trend. In addition, transformed series shows seasonal pattern. Now let us look ACF and PACF of the series
+
+```{r}
+ggAcf(elect,lag.max = 60)
+```
+
+
+ACF shows slow decay that is an indication of being non-stationarity. In addition, there is slow decay in seasonal lag like 12, 24, 36. This may be indicator of existence of seasonal unit root.
+
+```{r}
+ggPacf(elect,lag.max = 60)
+```
+
+Since ACF indicates the non-stationarity, no need to interpret PACF.
+
+To be sure about non-stationarity, use formal tests.
+
+```{r, warning=FALSE}
+#install.packages("tseries")    
+library(tseries)
+kpss.test(elect,c("Level")) #Not stationary
+```
+
+Since p value is less than $\alpha$, we reject $H_0$. Therefore, we don’t have enough evidence to claim that we have stationary data.
+
+The time series plot shows the series has increasing and seasonal pattern. This may be because of regular unit root, seasonal unit root or both.
+
+Thanks to statisticians, we have a very famous test that helps us to check both regular and seasonal unit roots at the same time.
+
+<span style="color:darkred">**Seasonal Unit Root Tests**</span> 
+
+<span style="color:red">**DHF (Dickey Hasza Fuller) Test**</span> 
+
+The problem of the DHF test is that, under the null hypothesis, one has exactly s unit roots. Under the alternative, one has no unit root. This is very restrictive, as some people may wish to test for specific seasonal or non-seasonal unit roots. 
+
+<span style="color:red">**HEGY Test**</span> 
+
+
+It is a test for both seasonal and nonseasonal(regular) roots in the series.
+
+In this test, we have the following hypothesis for testing regular unit root and seasonal unit root respectively.
+
+**Hypothesis for Regular Unit Root**
+
+- $H_0$ : The system has a regular unit root.
+
+- $H_1$ : The system doesn’t contain any regular unit root.
+
+**Hypothesis for Seasonal Unit Root**
+
+- $H_0$ : The system has a seasonal unit root.
+
+- $H_1$ : The system doesn’t contain any seasonal unit root.
+
+As you guess, there are several packages conducting HEGY Test in R. We will consider `pdR` package
+
+```HEGY.test(wts, itsd, regvar = 0, selectlags = list(mode = "signf", Pmax = NULL))```
+
+Arguments
+
+- wts : Univariate time series (ts object)
+
+- itsd: Options for c(i,t,sd)
+
+  - i=1, intercept; =0 no intercept 
+  
+  - t=1, trend;=0 no deterministic trend 
+  
+  - sd=1, season dummy 1:(s-1);=0 no.
+
+- regvar: Additional regressors
+
+- selectlags: Selection of lags mode, Criteria for selection, having three options: “signf”,“bic”,“aic”. Pmax, maximum number of lags.
+
+For more details, you can type `?HEGY.test` on your R console.
+
+Now, we will apply Hegy Test for transformed electricity data
+
+```{r, warning=FALSE}
+library(pdR)
+out<-HEGY.test(wts=elect, itsd=c(1,1,0), regvar=0, selectlags=list(mode="signf", Pmax=NULL))
+out$stats
+```
+
+In this output, we will use p value of **tpi_1** for regular unit root and use the p value of **Fpi_11:12** for testing seasonal unit root.
+
+**Note:** If we have quarterly data, we’ll look at Fpi_3:4. Practically, the last p value above NA is used to test seasonal unit root and first p value is used to test the regular unit root.
+
+The output shows that the system has both regular and seasonal unit root because p values of both tpi_1 and Fpi_11:12 is greater than $\alpha$ value. (p>0.05)
+
+To solve this problem, we need to take both regular and seasonal differencing.
+
+***How many difference should I take to obtain a stationary series?***
+
+`ndiffs` and `nsdiffs` are the functions in `forecast` package. These functions give the number of regular and seasonal differences to be taken to achieve the stationary in mean.
+
+```{r}
+#install.package(forecast)
+library(forecast)
+ndiffs(elect)
+```
+
+After taking a regular difference, how many seasonal difference should I take.
+
+```{r}
+nsdiffs(diff(elect))
+```
+
+Thus, I need to take one regular and one seasonal difference.
+
+```{r}
+delect=diff(elect) #regular difference 
+autoplot(delect,main="Time Series Plot of the Differenced Data",xlab="Electricity Generation")
+```
+As you see the trend is removed. Then, check ACF and PACF.
+
+```{r}
+ggAcf(delect,main="ACF Of Differenced Monthly Electricity Generation", lag.max = 60)
+```
+It is seen that we have linear decay on the seasonal lags (12,24,36,48…) in ACF which represents the non-stationarity of the series.
+
+Let us apply Hegy test for differenced series
+```{r,warning=FALSE}
+library(pdR)
+out2<-HEGY.test(wts=delect, itsd=c(1,0,0), regvar=0, selectlags=list(mode="signf", Pmax=NULL))
+out2$stats
+```
+
+Hegy test shows that differenced series has seasonal unit root. To remove this, we need to take the seasonal difference.
+
+```{r}
+ddelect=diff(delect,12) #12 is the frequency of the dataset. 
+autoplot(ddelect,main="Time Series Plot of the Differenced Data",ylab="Electricity Generation")
+```
+It seems better rather than the previous plot and now we get rid of seasonal unit root.
+
+```{r, warning=FALSE}
+out2<-HEGY.test(wts=ddelect, itsd=c(0,0,0), regvar=0, selectlags=list(mode="signf", Pmax=NULL))
+out2$stats
+```
+
+After taking regular and seasonal difference, we have no unit root problem.
+
+Be careful! After taking the difference, we don’t include the constant term in itsd. (i.e convert 1 to 0 at the beginning.)
+
+**NOTE** When we take the seasonal difference from the series, we don’t remove the seasonality. It is still available in the series.
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(ddelect,lag.max=50)
+p2<-ggPacf(ddelect,lag.max=50)
+grid.arrange(p1,p2,nrow=1)
+```
+
+The proposed model is SARIMA(2,1,2)(0,1,1)_12.
+
+<span style="color:red">**Canova-Hansen Test**</span> 
+
+For this test, we consider the following hypotheis.
+
+- H0 : The series have purely deterministic seaonality (no seasonal unit root).
+
+- H1 : The series have stochastic seasonality.
+
+
+Now, we applied Canova Hansen test for the series taken both regular difference and seasonal difference
+
+```{r}
+#install.packages("uroot")
+library(uroot)
+ch.test(ddelect,type = "dummy",sid=c(1:12)) #since we have monthly data, we use sid=c(1:12)
+```
+
+Since p value (0.8205 ) is greater α , we fail to reject H0. The seasonal pattern is purely deterministic and stationary.
+
+# Time Series Decomposition
+
+Time series data can exhibit a variety of patterns, and it is often helpful to split a time series into several components, each representing an underlying pattern category.
+
+In this part, we consider some common methods for extracting these components from a time series. Often this is done to help improve understanding of the time series, but it can also be used to improve forecast accuracy.
+
+If we assume an additive decomposition, then we can write
+
+$$
+y_t=S_t+T_t+R_t
+$$
+
+where $y_t$ is the data, $S_t$ is the seasonal component, $T_t$ is the trend-cycle component and $R_t$ is the remainder component, all at period  $t$. Alternatively, a multiplicative decomposition would be written as
+
+$$
+y_t=S_t*T_t*R_t
+$$
+The additive decomposition is the most appropriate if the magnitude of the seasonal fluctuations, or the variation around the trend-cycle, does not vary with the level of the time series. When the variation in the seasonal pattern, or the variation around the trend-cycle, appears to be proportional to the level of the time series, then a multiplicative decomposition is more appropriate. Multiplicative decompositions are common with economic time series.
+
+These three component series are :
+
+- **Seasonal:** Patterns that repeat with a fixed period of time. For example, a website might receive more visits during weekends; this would produce data with a seasonality of 7 days. Denoted by $S_t$.
+
+- **Trend:** The underlying trend of the metrics. A website increasing in popularity should show a general trend that goes up. Denoted by $T_t$.
+
+- **Random:** Also call noise, irregular or remainder, this is the residuals of the original time series after the seasonal and trend series are removed.Denoted by $R_t$.
+
+There are several methods in the literature used for decomposing the time series such as classical decompostion, X11 Decomposition, SEATS decompostion, STL Decomposition.
+
+<span style="color:darkred">**STL Decomposition**</span> 
+
+STL is a versatile and robust method for decomposing time series. STL is an acronym for Seasonal and Trend decomposition using Loess, while Loess is a method for estimating nonlinear relationships.
+
+STL procedure decomposes time series of $Y_t$ into three additive components $T_t$, $S_t$ and $R_t$. Therefore, any time series can be described as
+
+$$
+y_t=S_t+T_t+R_t, t=1,2,...N
+$$
+
+To apply STL in R, consider stl function under ```stats```` package.
+
+**Example :** We use departure dataset. It is overseas departures from Australia: permanent departures, long-term (more than one year) resİdents departing, long-term (more than one year) visitors departing, short-term (less than one year) residents departing and short-term (less than one year) visitors departing.
+
+```{r}
+#install.packages("fpp")
+library(fpp)
+data(departures)
+head(departures)
+```
+
+Now, let us extract resshort variable and convert it time series format using `ts()` function
+```{r}
+resshort<-ts(departures[,"resshort"],start=1976,frequency = 12)
+resshort
+```
+
+Let us draw time series plot of resshort series using `autoplot()`
+```{r}
+library(ggplot2)
+autoplot(resshort,col="red")+theme_minimal()
+```
+
+As it is seen, resshort series is not stationary because there exists increasing trend. The series also show seasonal behaviour.
+In addition, the series is not stationary in variance. Because the variance of the series is increasing. Hence, we firstly apply box-cox transformation to make the variance of the series constant
+
+
+```{r}
+library(forecast)
+lambda <- BoxCox.lambda(resshort)
+lambda
+```
+
+The optimal lambda value is 0.2129, the transformed series is $y^{0.2129}$
+
+```{r}
+resshort2<-BoxCox(resshort,lambda)
+autoplot(resshort2)
+```
+
+Now, let us apply STL time series decomposition to split a time series into it’s components in order to improve understanding of time series and forecast accuracy.For this, `stl()` function in "stat" package is used.
+
+```{r}
+library(stats)
+stl_resshort = stl(resshort2, t.window=13, s.window="periodic", robust=TRUE)
+autoplot(stl_resshort,col="red")+theme_minimal()
+```
+Be careful both `t.window` and `s.window` should be odd numbers; `t.window` is the number of consecutive observations to be used when estimating the trend-cycle; `s.window` is the number of consecutive years to be used in estimating each value in the seasonal component. The user must specify s.window as there is no default. Setting it to be infinite is equivalent to forcing the seasonal component to be periodic (i.e., identical across years). Specifying t.window is optional, and a default value will be used if it is omitted.
+
+
+The above plot shows the decomposition of your time series data in its seasonal component, its trend component and the remainder. If you sum the decomposition together you would get back the actual data
+
+First graph in above plot : Time series plot of original series. It can be said that since the series have increasing trend, series are not stationary. Furthermore, the series have seasonal pattern.
+
+Second graph in above plot :  Time series plot of trend component of the series. There is increasing trend in the series
+
+Third graph in above plot : Time series plot of seasonal component of the series. The is seasonal pattern in the series because the series repeat itself at definite time periods
+
+Furthermore, as you may see , trend and data are on the same scale. When we subtract the trend from the data, seasonal component and remainder is left. Both the seasonal component and the remainder are centered (in both panels) and show what would have to be subtracted or added respectively from the trend component to get back the actual time series data.
+
+Besides the application above, it can be applied as follows.
+
+```{r}
+#install.package("tidyverse")
+library(tidyverse)
+resshort2 %>%
+  stl(t.window=13, s.window="periodic", robust=TRUE) %>%
+  autoplot()+ xlab("Year") +
+  ggtitle("STL decomposition of resshort")+theme_minimal()
+```
+You are able to extract the component of the series easily, and plot them seperately.
+
+```{r}
+seasonal_stl_resshort   <- stl_resshort$time.series[,1]
+trend_stl_resshort     <- stl_resshort$time.series[,2]
+random_stl_resshort  <- stl_resshort$time.series[,3]
+```
+
+```{r}
+autoplot(as.ts(seasonal_stl_resshort),main="Seasonal Component of Short-term Residents Departing")+theme_minimal()+ theme(aspect.ratio=1/3,text = element_text(size = 9))
+```
+```{r}
+autoplot(trend_stl_resshort,main="Trend Component of Short-term Residents Departing")+theme_minimal()
+
+```
+```{r}
+autoplot(random_stl_resshort,main="Random Component of Short-term Residents Departing")+theme_minimal()
+```
+
+Also, by using these seperate components you can draw trend adjusted or seasonal adjusted time series plot of the process depending on your purpose.
+
+Seasonal adjusted series is the summation of trend component and remainder component
+
+```{r}
+seasonal_adjusted_resshort=trend_stl_resshort+random_stl_resshort #I add them up because it is additive seasonality.
+autoplot(seasonal_adjusted_resshort,main="Seasonal Adjusted Short-term Residents Departing",ylab="seasonal adjusted resshort",col="red")+theme_minimal()
+```
+This plot shows the change the seasonal adjusted series over time. As it is seen, there is no seasonal pattern in it.
+
+Trend adjusted series is the summation of seasonal component and remainder component
+```{r}
+trend_adjusted_resshort=seasonal_stl_resshort+random_stl_resshort #I add them up because it is additive trend
+autoplot(trend_adjusted_resshort,main="Trend Adjusted Short-term Residents Departing",ylab="trend adjusted resshort",col="red")+theme_minimal()
+```
+Trend adjusted series show that there is no trend.
+
+<span style="color:darkred">**Classical Decomposition**</span> 
+
+The classical decomposition method originated in the 1920s. It is a relatively simple procedure, and forms the starting point for most other methods of time series decomposition. There are two forms of classical decomposition: an additive decomposition and a multiplicative decomposition. These are described below for a time series with seasonal period m (e.g., m=4 for quarterly data, m=12 for monthly data and m=7 for daily data with a weekly pattern)
+
+
+In classical decomposition, we assume that the seasonal component is constant from year to year. For multiplicative seasonality, the m values that form the seasonal component are sometimes called the “seasonal indices”.
+
+```{r}
+ resshort2 %>% decompose(type="additive") %>%
+  autoplot() + xlab("Year") +
+  ggtitle("Classical additive decomposition of Short-term Residents Departing")
+```
+
+
+<span style="color:darkred">**Identify and Replace Outliers and Missing Values in Time Series**</span> 
+
+`tsclean()` function handles both missing values and outliers by using linear interpolation.
+
+
+**Example :** Please consider the weekly air passenger traffic between Melbourne and Sydney (melsyd in the fpp package).
+
+```{r}
+library(fpp)
+melsyd_third=melsyd[,3] #select the 3rd week
+melsyd_third
+```
+
+The output shows that the data set has a missing value denoted by NA.
+
+Plot the data set.
+
+```{r}
+autoplot(melsyd_third,main="Economy class passengers: Melbourne-Sydney",col="red")+theme_minimal()
+```
+
+The plot shows that the dataset has outlier observations.
+
+```{r}
+ms_clean=tsclean(melsyd_third)
+ms_clean
+```
+
+After applying the function, it is seen that the missing value is replaced. Now, plot the cleaned data set with the original one.
+
+```{r}
+plot(ms_clean, main="Economy class passengers: Melbourne-Sydney")
+lines(melsyd_third, col='red') #original dataset.
+grid()
+```
+The plot shows that outliers in the data is replaced by smoothed values in additon to missing values.

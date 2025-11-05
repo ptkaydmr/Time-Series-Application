@@ -1,0 +1,210 @@
+---
+title: "Recitation 8"
+author: "STAT 497 & IAM 526"
+date: "1 December 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# 1 : Time Series Decomposition
+
+Time series data can exhibit a variety of patterns, and it is often helpful to split a time series into several components, each representing an underlying pattern category.
+
+In this part, we consider some common methods for extracting these components from a time series. Often this is done to help improve understanding of the time series, but it can also be used to improve forecast accuracy.
+
+If we assume an additive decomposition, then we can write
+
+$$
+y_t=S_t+T_t+R_t
+$$
+
+where $y_t$ is the data, $S_t$ is the seasonal component, $T_t$ is the trend-cycle component and $R_t$ is the remainder component, all at period  $t$. Alternatively, a multiplicative decomposition would be written as
+
+$$
+y_t=S_t*T_t*R_t
+$$
+The additive decomposition is the most appropriate if the magnitude of the seasonal fluctuations, or the variation around the trend-cycle, does not vary with the level of the time series. When the variation in the seasonal pattern, or the variation around the trend-cycle, appears to be proportional to the level of the time series, then a multiplicative decomposition is more appropriate. Multiplicative decompositions are common with economic time series.
+
+These three component series are :
+
+- **Seasonal:** Patterns that repeat with a fixed period of time. For example, a website might receive more visits during weekends; this would produce data with a seasonality of 7 days. Denoted by $S_t$.
+
+- **Trend:** The underlying trend of the metrics. A website increasing in popularity should show a general trend that goes up. Denoted by $T_t$.
+
+- **Random:** Also call noise, irregular or remainder, this is the residuals of the original time series after the seasonal and trend series are removed.Denoted by $R_t$.
+
+There are several methods in the literature used for decomposing the time series such as classical decompostion, X11 Decomposition, SEATS decompostion, STL Decomposition.
+
+<span style="color:darkred">**STL Decomposition**</span> 
+
+STL is a versatile and robust method for decomposing time series. STL is an acronym for Seasonal and Trend decomposition using Loess, while Loess is a method for estimating nonlinear relationships.
+
+STL procedure decomposes time series of $Y_t$ into three additive components $T_t$, $S_t$ and $R_t$. Therefore, any time series can be described as
+
+$$
+y_t=S_t+T_t+R_t, t=1,2,...N
+$$
+
+To apply STL in R, consider stl function under `stats` package.
+
+**Example :** We use departure dataset. It is overseas departures from Australia: permanent departures, long-term (more than one year) residents departing, long-term (more than one year) visitors departing, short-term (less than one year) residents departing and short-term (less than one year) visitors departing.
+
+```{r, warning=FALSE}
+library(fpp)
+data(departures)
+head(departures)
+```
+
+Now, let us extract resshort variable and convert it time series format using `ts()` function
+```{r}
+resshort<-ts(departures[,"resshort"],start=1976,frequency = 12)
+resshort
+```
+
+Let us draw time series plot of resshort series using `autoplot()`
+```{r}
+library(ggplot2)
+autoplot(resshort,col="red")+theme_minimal()
+```
+
+As it is seen, resshort series is not stationary because there exists increasing trend. The series also show seasonal behaviour.
+In addition, the series is not stationary in variance. Because the variance of the series is increasing. Hence, we firstly apply box-cox transformation to make the variance of the series constant
+
+
+```{r}
+library(forecast)
+lambda <- BoxCox.lambda(resshort)
+lambda
+```
+
+The optimal lambda value is 0.2129, the transformed series is $y^{0.2129}$
+
+```{r}
+resshort2<-BoxCox(resshort,lambda)
+autoplot(resshort2)
+```
+
+Now, let us apply STL time series decomposition to split a time series into it’s components in order to improve understanding of time series and forecast accuracy.For this, `stl()` function in "stat" package is used.
+
+```{r}
+library(stats)
+stl_resshort = stl(resshort2, t.window=13, s.window="periodic", robust=TRUE)
+autoplot(stl_resshort,col="red")+theme_minimal()
+```
+
+
+Be careful both `t.window` and `s.window` should be odd numbers; `t.window` is the number of consecutive observations to be used when estimating the trend-cycle; `s.window` is the number of consecutive years to be used in estimating each value in the seasonal component. The user must specify s.window as there is no default. Setting it to be infinite is equivalent to forcing the seasonal component to be periodic (i.e., identical across years). Specifying t.window is optional, and a default value will be used if it is omitted.
+
+
+The above plot shows the decomposition of your time series data in its seasonal component, its trend component and the remainder. If you sum the decomposition together you would get back the actual data
+
+First graph in above plot : Time series plot of original series. It can be said that since the series have increasing trend, series are not stationary. Furthermore, the series have seasonal pattern.
+
+Second graph in above plot :  Time series plot of trend component of the series. There is increasing trend in the series
+
+Third graph in above plot : Time series plot of seasonal component of the series. The is seasonal pattern in the series because the series repeat itself at definite time periods
+
+Furthermore, as you may see , trend and data are on the same scale. When we subtract the trend from the data, seasonal component and remainder is left. Both the seasonal component and the remainder are centered (in both panels) and show what would have to be subtracted or added respectively from the trend component to get back the actual time series data.
+
+Besides the application above, it can be applied as follows.
+
+```{r, warning=FALSE}
+library(tidyverse)
+resshort2 %>%
+  stl(t.window=13, s.window="periodic", robust=TRUE) %>%
+  autoplot()+ xlab("Year") +
+  ggtitle("STL decomposition of resshort")+theme_minimal()
+```
+
+
+You are able to extract the component of the series easily, and plot them seperately.
+
+```{r}
+seasonal_stl_resshort   <- stl_resshort$time.series[,1]
+trend_stl_resshort     <- stl_resshort$time.series[,2]
+random_stl_resshort  <- stl_resshort$time.series[,3]
+```
+
+```{r}
+autoplot(as.ts(seasonal_stl_resshort),main="Seasonal Component of Short-term Residents Departing")+theme_minimal()+ theme(aspect.ratio=1/3,text = element_text(size = 9))
+```
+```{r}
+autoplot(trend_stl_resshort,main="Trend Component of Short-term Residents Departing")+theme_minimal()
+
+```
+```{r}
+autoplot(random_stl_resshort,main="Random Component of Short-term Residents Departing")+theme_minimal()
+```
+
+Also, by using these seperate components you can draw trend adjusted or seasonal adjusted time series plot of the process depending on your purpose.
+
+Seasonal adjusted series is the summation of trend component and remainder component
+
+```{r}
+seasonal_adjusted_resshort=trend_stl_resshort+random_stl_resshort #I add them up because it is additive seasonality.
+autoplot(seasonal_adjusted_resshort,main="Seasonal Adjusted Short-term Residents Departing",ylab="seasonal adjusted resshort",col="red")+theme_minimal()
+```
+
+This plot shows the change the seasonal adjusted series over time. As it is seen, there is no seasonal pattern in it.
+
+Trend adjusted series is the summation of seasonal component and remainder component
+```{r}
+trend_adjusted_resshort=seasonal_stl_resshort+random_stl_resshort #I add them up because it is additive trend
+autoplot(trend_adjusted_resshort,main="Trend Adjusted Short-term Residents Departing",ylab="trend adjusted resshort",col="red")+theme_minimal()
+```
+
+Trend adjusted series show that there is no trend.
+
+<span style="color:darkred">**Classical Decomposition**</span> 
+
+The classical decomposition method originated in the 1920s. It is a relatively simple procedure, and forms the starting point for most other methods of time series decomposition. There are two forms of classical decomposition: an additive decomposition and a multiplicative decomposition. These are described below for a time series with seasonal period m (e.g., m=4 for quarterly data, m=12 for monthly data and m=7 for daily data with a weekly pattern)
+
+
+In classical decomposition, we assume that the seasonal component is constant from year to year. For multiplicative seasonality, the m values that form the seasonal component are sometimes called the “seasonal indices”.
+
+```{r}
+ resshort2 %>% decompose(type="additive") %>%
+  autoplot() + xlab("Year") +
+  ggtitle("Classical additive decomposition of Short-term Residents Departing")
+```
+
+
+<span style="color:darkred">**Identify and Replace Outliers and Missing Values in Time Series**</span> 
+
+`tsclean()` function handles both missing values and outliers by using linear interpolation.
+
+
+**Example :** Please consider the weekly air passenger traffic between Melbourne and Sydney (melsyd in the fpp package).
+
+```{r}
+library(fpp)
+melsyd_third=melsyd[,3] #select the 3rd week
+melsyd_third
+```
+
+The output shows that the data set has a missing value denoted by NA.
+
+Plot the data set.
+
+```{r}
+autoplot(melsyd_third,main="Economy class passengers: Melbourne-Sydney",col="red")+theme_minimal()
+```
+
+The plot shows that the dataset has outlier observations.
+
+```{r}
+ms_clean=tsclean(melsyd_third)
+ms_clean
+```
+
+After applying the function, it is seen that the missing value is replaced. Now, plot the cleaned data set with the original one.
+
+```{r}
+plot(ms_clean, main="Economy class passengers: Melbourne-Sydney")
+lines(melsyd_third, col='red') #original dataset.
+grid()
+```
+
+The plot shows that outliers in the data is replaced by smoothed values in additon to missing values.
+

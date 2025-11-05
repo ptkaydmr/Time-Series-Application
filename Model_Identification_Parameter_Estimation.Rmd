@@ -1,0 +1,548 @@
+---
+title: "Recitation 11"
+author: "STAT 497 & IAM 526"
+date: "22 December 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+
+# Model Identification and Paramater Estimation in Time Series Model
+
+<span style="color:darkred">**Fitting (S)ARIMA model**</span> 
+
+The steps for constructing an ARIMA or SARIMA model are as follows:
+
+1. Check whether the series are stationary or not , the series have outlier or not and determine if transformation is needed or not. This is done by examining the plot of the time series and looking for a trend or seasonal component. 
+
+2. If not stationary, identify the order of differencing that is needed to make the time series stationary or obtain detrended series  
+
+3. If the series have seasonal behaviour, 
+
+    - identify the period of the seasonal component of the time series. This is the number of time steps that make up a single seasonal cycle, such as 12 for monthly data or 4 for quarterly data. 
+
+    - Check whether the series have seasonal unit root or not. Identify the order of seasonal differencing that is needed to remove the seasonal component from the data. This is done by examining the seasonal unit root tests 
+
+4. Identify the order of the AR and MA components of the model. This is done by looking at the autocorrelation and partial autocorrelation plots of the differenced time series. Decide the order of the AR component according to the PACF and the order of the MA component according to the ACF
+
+5. Fit the (S)ARIMA model to the data using the identified orders of differencing, AR, and MA. This is typically done using a maximum likelihood estimation (MLE) approach, which estimates the model parameters that are most likely to have generated the observed data.
+
+6. Evaluate the model fit to ensure that it is adequate for making forecasts. This is done by comparing the observed and predicted values of the time series, as well as by examining diagnostic plots such as the residuals and the autocorrelation and partial autocorrelation plots of the residuals.
+
+7. Use the fitted (S)ARIMA model to make forecasts of the time series data. This is typically done by specifying a forecast horizon, which is the number of time steps into the future that you want to predict. The ARIMA model will then generate a forecast for each time step in the horizon.
+
+**Example**
+
+Consider `auscafe` dataset in `fpp2` package. The dataset shows the total monthly expenditure on cafes, restaurants and takeaway food services in Australia ($billion) between April 1982 and September 2017.
+
+```{r}
+library(fpp2)
+auscafe
+```
+Now , let see how the series change over time
+
+```{r}
+library(forecast)
+library(ggplot2)
+autoplot(auscafe)+theme_minimal()
+```
+
+The series have increasing trend so the series are not stationary. Also, the series have seasonal pattern
+
+```{r}
+library(gridExtra)
+g1<-ggAcf(auscafe)+theme_minimal()+ggtitle("ACF of Data")
+g2<-ggPacf(auscafe)+theme_minimal()+ggtitle("PACF of Data")
+grid.arrange(g1,g2,ncol=2)
+```
+
+ACF clearly indicates the linear decay on both non-seasonal and seasonal lags. It can be inferred that the series are not stationary.
+
+Then, we’ll divide the dataset into two parts which are train and test. Keep last 12 observations as the test data.
+
+```{r}
+traindata<-window(auscafe,end=c(2016,9))
+testdata<-window(auscafe,start=c(2016,10))
+length(traindata)
+length(testdata)
+```
+
+Then, apply Box-Cox transformation on our train data.
+
+```{r}
+lambda<-BoxCox.lambda(traindata)
+lambda
+```
+
+Optimal lambda is close to 0 so let us apply log transformation
+
+```{r}
+traindata2<-log(traindata)
+autoplot(traindata2)+theme_minimal()
+```
+
+The series shows increasing trend. Firstly, let us decide which type of trend exists in the series. For example, let us apply KPSS test
+
+```{r}
+library(tseries)
+kpss.test(traindata2,null="Level")
+```
+
+```{r}
+kpss.test(traindata2,null="Trend")
+```
+
+So, stochastic trend exists in the series. Because the series show a seasonal pattern, seasonal unit root test gives the more realistic results.
+
+```{r,warning=FALSE}
+library(pdR)
+test<-HEGY.test(traindata2, itsd=c(1,0,0))
+test$stats
+```
+
+As we said, we suffer from the existence of unit root, so we’ll take the differeces but how many?
+
+```{r}
+ndiffs(traindata2)
+```
+
+```{r}
+nsdiffs(traindata2)
+```
+
+To remove trend in the series, one seasonal and one regular differencing will be enough.
+
+Firstly, let us take regular difference of the series
+
+```{r}
+autoplot(diff(traindata2))
+```
+
+```{r,warning=FALSE}
+test2<-HEGY.test(diff(traindata2), itsd=c(0,0,0))
+test2$stats
+```
+
+```{r}
+ggAcf(diff(traindata2),lag.max = 72)
+```
+
+```{r,warning=FALSE}
+test3<-HEGY.test(diff(traindata2,12), itsd=c(0,0,0))
+test3$stats
+```
+
+```{r,warning=FALSE}
+test3<-HEGY.test(diff(diff(traindata2),12), itsd=c(0,0,0))
+test3$stats
+```
+
+```{r}
+autoplot(diff(diff(traindata2),12))
+```
+
+Now, the series are stationary. Let us look ACF and PACF of differenced series
+
+```{r}
+library(gridExtra)
+p1<-ggAcf(diff(diff(traindata2),12),lag.max = 72)
+p2<-ggPacf(diff(diff(traindata2),12),lag.max = 72)
+grid.arrange(p1,p2,ncol=2)
+```
+
+Therefore, we can suggest that
+
+- $SARIMA(2,1,3)(0,1,3)_{12}$
+
+- $SARIMA(1,1,3)(0,1,3)_{12}$
+
+After suggesting the candidate models, we’ll fit them and find the significant one.
+
+**How to fit them?**
+
+R uses maximum likelihood estimation (MLE) to estimate the ARIMA model. It tries to maximize the log-likelihood for given values of p, d, and q when finding parameter estimates so as to maximize the probability of obtaining the data that we have observed.
+
+```
+Arima(y, order = c(0, 0, 0), seasonal = c(0, 0, 0), xreg = NULL,
+  include.mean = TRUE, include.drift = FALSE, include.constant,
+  lambda = model$lambda, biasadj = FALSE, method = c("CSS-ML", "ML",
+  "CSS"), model = NULL, x = y, ...)
+```
+**Arguments**
+
+- y : a univariate time series of class ts.
+
+- order : A specification of the non-seasonal part of the ARIMA model: the three components (p, d, q) are the AR order, the degree of differencing, and the MA order.
+
+- seasonal: A specification of the seasonal part of the ARIMA model, plus the period (which defaults to frequency(y)). This should be a list with components order and period, but a specification of just a numeric vector of length 3 will be turned into a suitable list with the specification as the order.
+
+- method : Fitting method: maximum likelihood or minimize conditional sum-of-squares. The default (unless there are missing values) is to use conditional-sum-of-squares to find starting values, then maximum likelihood.
+
+There is another function `arima()` in R which also fits an ARIMA model. However, it does not allow for the constant c unless d=0, and it does not return everything required for other functions in the forecast package to work. Finally, it does not allow the estimated model to be applied to new data (which is useful for checking forecast accuracy). Consequently, it is recommended that `Arima()` be used instead. (Hyndman, R.)
+
+
+**Be careful! Don’t use the differenced data when fitting a model!**
+
+- Firstly, we start to consruct model with highest order  which is $SARIMA(2,1,3)(0,1,3)_{12}$
+
+```{r,warning=FALSE}
+fit1<-Arima(traindata2,order = c(2, 1, 3), seasonal = c(0, 1, 3))
+fit1
+```
+
+- Secondly, we will check the significance of the models. To do so, we will look at the last estimated parameters of each component. (AR and/or MA) For example, for $SARIMA(2,1,3)(0,1,3)_{12}$ , we will look at estimates of AR2,MA3,SMA3. If the ratio between these estimates and their standard errors (s.e) are greater than +2 or less than -2 , we can say that these parameters are significant and the model is significant.
+
+  - if $|\frac{estimate}{standard.error}| > 2$ , then the parameter is significant
+
+- Thirdly, let us decide whether the last estimated parameters of each component are significant or not.
+
+  - For AR(2), $\phi_2$ is not significant since $|\frac{-0.3260}{0.2441}| <2$
+  
+  - For MA(3), $\theta_3$ is not significant since $|\frac{0.0120}{0.0967}| < 2$
+
+  - For SMA(3), $\Theta_3$ is not significant since $|\frac{-0.0007}{0.0595}|< 2$
+  
+- Fourthly, we decrease the order SMA firstly 
+
+```{r}
+fit2<-Arima(traindata2,order = c(2, 1, 3), seasonal = c(0, 1, 2))
+fit2
+```
+- Now, $\phi_2$ and $\theta_3$ are not significant. Let us decrease the order of AR , then decrease the order of MA respectively
+
+```{r}
+# We only decrease AR order and we do p=1 , q=3 (same)
+fit3<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 2))
+fit3
+```
+
+It can be inferred that $\phi_1$ , $\theta_3$ and $\Theta_2$ are all significant so this model is also **significant**. That means, This model ($SARIMA(1,1,3)(0,1,2)_{12}$) is **appropriate** to obtain forecast values, but we should continue to investigate  in case we can find a better model. Now , let us investigate :
+
+- Now, we continue with decreasing the MA order of previous model ($SARIMA(2,1,3)(0,1,2)_{12}$) instead of decreasing AR order
+
+```{r}
+# We only decrease AR order and we do p=2 , q=2 (same)
+fit4<-Arima(traindata2,order = c(2, 1, 2), seasonal = c(0, 1, 2))
+fit4
+```
+It can be inferred that $\phi_2$  and $\Theta_2$ are  significant but $\theta_2$ is not significant. Therefore, let us decrease the order of MA
+
+
+```{r}
+# We only decrease MA order and we do  q=1 
+fit5<-Arima(traindata2,order = c(2, 1, 1), seasonal = c(0, 1, 2))
+fit5
+```
+It can be inferred that $\phi_2$ , $\theta_1$ and $\Theta_2$ are all significant so this model is also **significant**. That means, this model ($SARIMA(2,1,1)(0,1,2)_{12}$) is also **appropriate** to obtain forecast values.
+
+- Now, let us continue with another suggested model $SARIMA(1,1,3)(0,1,3)_{12}$
+
+```{r}
+fit6<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 3))
+fit6
+```
+- Now, $\phi_1$ and $\theta_3$ are significant but $\Theta_3$ is not significant. Let us decrease the order of SMA 
+
+```{r}
+fit7<-Arima(traindata2,order = c(1, 1, 3), seasonal = c(0, 1, 2))
+fit7
+```
+We realized that fit7 is same as fit3
+
+Now , let us decide which one is better $SARIMA(1,1,3)(0,1,2)_{12}$ which is `fit3` or $SARIMA(2,1,1)(0,1,2)_{12}$ which is `fit5`:
+
+- If we have more than one significant model, find out Akaikie Information Criterion (AIC) for a set of models and investigate the models with lowest AIC values. Try Schwarz Bayesian Information Criterion (BIC) and investigate the models with lowest BIC values.
+
+- When estimating model parameters using maximum likelihood estimation, it is possible to increase the likelihood by adding additional parameters, which may result in over fitting. The BIC resolves this problem by introducing a penalty term for the number of parameters in the model. Along with AIC and BIC, we also need to closely watch those coefficient values and we should decide whether to include that component or not according to their significance level.
+
+- In addition to them, also consider one of the training error measures and pick the model having minimum one. Generally, a model having minimum AIC and/or BIC has the minimum training error measures. MAPE and MASE’s are the most commonly used accuracy measures in the literature.
+
+Now, let us look AIC, BIC of `fit3` and `fit5`
+
+```{r}
+fit3
+```
+
+```{r}
+fit5
+```
+```{r}
+# We only decrease MA order and we do  q=1 
+fit9<-Arima(traindata2,order = c(2, 1, 1), seasonal = c(0, 1, 1))
+fit9
+```
+
+
+<span style="color:darkred">**AutoArıma Function**</span> 
+
+```{r}
+fit8<-auto.arima(traindata2)
+fit8
+```
+Since $SARIMA(2,1,1)(0,1,2)_{12}$ has lower AIC and BIC, we continue our analysis with  $SARIMA(2,1,1)(0,1,2)_{12}$
+
+
+# Diagnostic Checks
+
+<span style="color:red">**Diagnostic Check**</span> 
+
+The model diagnostics is the final step in the three-step procedure for time series model building suggested by the Box and Jenkins (1970).
+
+**Identification:**  We look at the data (with ACF, PACF, differencing, lag plots, periodogram. . . ), and also any subject-specific information about the data, to suggest subclasses of parsimonious models we might consider.
+
+**Estimation:** We fit the chosen model, or models of interest, to the data.
+
+**Diagnostic Checking:** We study how the model fits the data, and look for any signs of an inadequate fit using formal hypothesis tests.
+
+Residuals are useful in checking whether a model has adequately captured the information in the data. A good forecasting method will yield residuals with the following properties:
+
+$$
+e_t=y_t−\hat y_t
+$$
+
+**1. Normality of Residuals**
+
+The residuals of the perfect forecasting model have to have normal distribution with mean zero. In statistical literature, there are several ways to check the normality of residuals. This ways can be categorized as visual ways and formal ways.
+
+Firstly, obtain the residuals
+
+```{r}
+#r=rstandard(fit5)
+r=resid(fit5)/sd(residuals(fit5))
+head(r)
+```
+
+
+Before checking normality, it is better to visualize the residuals to see that their scattered point.
+
+
+```{r}
+autoplot(r)+geom_line(y=0)+theme_minimal()+ggtitle("Plot of The Residuals")
+```
+They are scattered around zero and it can be interpreted as zero mean.
+
+**QQ Plot**
+
+If the data has normal distribution, the points should fall approximately along this reference line.
+
+```{r}
+ggplot(r, aes(sample = r)) +stat_qq()+geom_qq_line()+ggtitle("QQ Plot of the Residuals")+theme_minimal()
+
+```
+
+QQ Plot shows that most of the residuals of the model lie on 45 degree straight line. This indicates residuals are normally distributed.
+
+**Histogram**
+
+The following histogram is the histogram of the residuals with normal curve.
+
+```{r}
+ggplot(r,aes(x=r))+geom_histogram(bins=20)+geom_density()+ggtitle("Histogram of Residuals")+theme_minimal()
+```
+Histogram of the resiudals shows that they might have a symmetric distribution
+
+**Formal Tests**
+
+In this part, we will consider two normality tests which are Jarque Bera and Shapiro-Wilk test. For both tests, the following hypothesis are used. These tests help us to say the final word!
+
+Ho: Residuals have normal distribution.
+
+H1: Residuals don’t have normal distribution.
+
+**Jarque Bera Test**
+
+```{r}
+library(tseries)
+jarque.bera.test(r)
+```
+
+```{r}
+shapiro.test(r)
+```
+
+Since p value is less than alpha , we  reject Ho. Therefore,it can be said that we have no enough evidence to claim that we have residuals with normal distribution. 
+
+Now, we cannot continue our analysis with $SARIMA(2,1,1)(0,1,2)_{12}$. **Maybe we can continue fit3 which is $SARIMA(1,1,3)(0,1,2)_{12}$. Let us check dignostics of $SARIMA(1,1,3)(0,1,2)_{12}$.
+
+
+
+```{r}
+fit3
+```
+
+```{r}
+#r2=rstandard(fit3)
+r2=resid(fit3)/sd(residuals(fit3))
+
+ggplot(r2, aes(sample = r2)) +stat_qq()+geom_qq_line()+ggtitle("QQ Plot of the Residuals")+theme_minimal()
+
+```
+```{r}
+jarque.bera.test(r2)
+
+```
+
+
+```{r}
+shapiro.test(r2)
+
+```
+Normality assumption is satisfied.
+
+**Detection of Serial Correlation**
+
+In perfect forecasting model, we expect that the residuals are uncorrelated. If there are correlations between residuals, then there is information left in the residuals which should be used in computing forecasts. As checking normality, to detect serial correlation between residuals we have both visual and formal ways.
+
+**Visual Way**
+The visual way for checking is to draw autocorrelation function plot (ACF Plot) of the residuals. In order to say that there is no correlation between residuals, the all spikes must be in the white noise band.
+
+```{r}
+ggAcf(as.vector(r2),main="ACF of the Residuals",lag = 48)+theme_minimal() #to see time lags, as. factor function is used.
+
+```
+If almost all spikes are in the WN band, the residuals are uncorrelated. In the ACF, almost all spikes are in the WN band. To be sure, let us apply formal test.
+
+**Formal Tests**
+
+There are three tests used for detecting serial correlation among residuals.
+
+For all tests, we have the following hypothesis.
+
+$H_0$: there is no serial correlation of any order up to p   $p_1=....=p_p=0$
+
+H1: there is a serial correlation up to p / $ρ_i≠0$
+
+**Breusch-Godfrey Test**
+
+For this test, the following `bgtest` function being available in `lmtest` library is used.
+ i=1,...p
+
+```
+bgtest(formula, order = 1, order.by = NULL, type = c("Chisq", "F"),
+  data = list(), fill = 0)
+```
+
+Important Arguments
+
+- formula: a symbolic description for the model to be tested (or a fitted “lm” object).
+
+- order: integer. maximal order of serial correlation to be tested.
+
+To use this function, we need to fit linear regression for residuals (response) using lagged residuals values (covariates).
+
+```{r}
+library(TSA)#for zlag function
+m = lm(r2 ~ 1+zlag(r2))
+library(lmtest)
+bgtest(m,order=15) #order is up to you
+```
+
+Since p value is greater than alpha, we have 95% confident that the residuals of the model are uncorrelated, according to results of Breusch-Godfrey Test.
+
+**Box-Ljung Test**
+
+```{r}
+Box.test(r2,lag=15,type = c("Ljung-Box")) # Portmanteau test for the null hypothesis of independence in a given time series.
+```
+
+Since p value is greater than alpha, we have 95% confident that the residuals of the model are uncorrelated, according to results of Box-Ljung Test.
+
+**Box-Pierce Test (Modified Version of Box-Ljung Test)**
+
+```{r}
+Box.test(r2,lag=15,type = c("Box-Pierce")) # Portmanteau test for the null hypothesis of independence in a given time series.
+
+```
+
+Since p value is greater than alpha, we have 95% confident that the residuals of the model are uncorrelated, according to results of Box-Pierce Test.
+
+**Heteroscedasticity**
+
+The last assumption checked is the heteroscedasticity of the residuals. The residuals of the perfect forecasting model must have constant variance. However, if its variance is changing over time, it is said that there is a heteroscedasticty problem. As other assumptions, we are able to use both visual and formal ways to test it.
+
+**Visual Way**
+
+The visual way to check heteroscedasticity problem is to draw both ACF and PACF plot of the squared residuals. If the spikes are in the white noise band in both plots, then it can be said that there is no heteroscedasticity problem.
+
+```{r}
+rr=r2^2
+g1<-ggAcf(as.vector(rr),lag.max = 72)+theme_minimal()+ggtitle("ACF of Squared Residuals")
+g2<-ggPacf(as.vector(rr),lag.max = 72)+theme_minimal()+ggtitle("PACF of Squared Residuals")  # homoscedasticity check
+grid.arrange(g1,g2,ncol=2)
+```
+Both plots shows that almost all spikes are in of the white noise bands that is an indication of homoscedasticity. To be sure, let us apply formal test 
+
+
+**Engle’s ARCH Test**
+
+This test is a Lagrange Multiplier test and uses the following hypothesis.
+
+- $H_0$: Residuals exhibits no ARCH effects.
+
+- $H_1$: ARCH(lag) effects are present.
+
+```{r}
+#install.packages("FinTS")
+library(FinTS)
+ArchTest(r2)
+
+```
+Since p values is less than α , we reject H0. Therefore, we can conclude that there is no presence of ARCH effects.
+
+
+**Forecasting**
+
+Assume that all assumption is satisfied, 
+
+After fitting a significant ARIMA model, we can produce our forecast values by using forecast() function.
+
+```{r}
+library(forecast)
+f<-forecast(fit3,h=12)
+f
+```
+
+
+```{r}
+autoplot(f)+theme_minimal()+ggtitle("Forecast of SARIMA model for transformed series")
+```
+
+Then, check the performance of the model.
+
+```{r}
+accuracy(f,testdata)
+
+```
+
+Something wrong???
+
+Yes! Because our forecasts are produced with respect to transformed data!
+
+We need to apply Back-Transformation
+
+You can use the mathematical formula for it or use `InvBoxCox()`.
+
+```{r}
+f_t<-exp(f$mean)
+accuracy(f_t,testdata)
+```
+
+
+```{r}
+# forecast plot for original series 
+f$x=exp(traindata2) #f$x shows traindata2
+f$lower<-exp(f$lower)
+f$mean<-exp(f$mean) # f$mean is forecast values
+f$upper<-exp(f$upper)
+autoplot(f,main=c("Time Series Plot of Actual Values and SARIMA Forecast"), series="forecast" ) + autolayer(testdata,series = "actual")
+```
+
+
+
+
+
+
+
+`
+

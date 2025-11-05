@@ -1,0 +1,261 @@
+---
+title: "Recitation 6"
+subtitle : "STAT 497 & IAM 526"
+author: "P. Aydemir"
+date: "17 November 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Unit Root Test
+
+It is known that unit root causes non-stationary system, and there are several statistical tests to check existence of unit root in the system. For example,
+
+- KPSS Test
+
+- Augmented Dickey Fuller (ADF) Unit Root Test.
+
+- Philip Perron (PP) Test.
+
+<span style="color:darkblue">**Augmented Dickey Fuller (ADF) Test**</span> 
+
+The hypotheses of ADF test are as follows: 
+
+- $H_0$ : The process has unit root (non-stationary)
+
+- $H_1$ : The process is stationary.
+
+A various number of packages are used to conduct this test in R. Here some of them are,
+
+**"fUnitRoots" Package**
+
+The `adfTest()` from the fUnitRoots package will do a Augmented Dickey-Fuller test. 
+
+The syntax of the function is
+
+```adfTest(x, lags = 1, type = c("nc", "c", "ct"), title = NULL,description = NULL)```
+
+- x are your data.
+
+- description a character string which allows for a brief description.
+
+- lags the maximum number of lags used for error term correction.
+
+- title a character string which allows for a project title.
+
+- type a character string describing the type of the unit root regression. Valid choices are “nc” for a regression with no intercept (constant) nor time trend, and “c” for a regression with an intercept (constant) but no time trend, “ct” for a regression with an intercept (constant) and a time trend. **The default is “c”**.
+
+**"tseries" Package**
+
+The `adf.test()` from the tseries package will do a Augmented Dickey-Fuller test.
+
+The syntax of the function is
+
+```adf.test(x, alternative = c("stationary", "explosive"),
+         k = trunc((length(x)-1)^(1/3)))```
+
+<span style="color:darkblue">**Philips-Perron Unit Root Test**</span> 
+
+It is a similar test to ADF. The main difference between PP Test and ADF is the way of dealing with serial correlation and heteroskedasticity in the errors. The test usually gives same conclusion with ADF.
+
+The hypothesis for PP Test is ;
+
+- $H_0$ : The process has unit root (non-stationary/stoch. trend)
+
+- $H_1$ : The process does not have unit root.
+
+PP Test is more robust to general forms of heteroskedasticity in the error term at
+
+As ADF test, there are several package for this test in R. Here is some of them,
+
+**"tseries" Package**
+
+The `pp.test` from the tseries package will calculate the Phillips-Perron test for the null hypothesis that the process has a unit root.
+
+The syntax of the function is
+
+```pp.test(x, alternative = c("stationary", "explosive"),type = c("Z(alpha)", "Z(t_alpha)"), lshort = TRUE)```
+
+- x: a numeric vector or univariate time series.
+
+- alternative: indicates the alternative hypothesis and must be one of “stationary” (default) or “explosive”. You can specify just the initial letter.
+
+- type: indicates which variant of the test is computed and must be one of “Z(alpha)” (default) or “Z(t_alpha)”.
+
+- lshort: a logical indicating whether the short or long version of the truncation lag parameter is used.
+
+**"stats" Package**
+
+The `PP.test` from the stats package will calculate the Phillips-Perron test for the null hypothesis that the process has a unit root.
+
+```PP.test(x, lshort = TRUE)```
+
+- x: a numeric vector or univariate time series.
+
+- lshort: a logical indicating whether the short or long version of the truncation lag parameter is used.
+
+The decision is made by looking at p value in all of these tests
+
+<span style="color:red">**Application for Detecting the Unit Root of Time Series**</span> 
+
+In this part, we will use NelPlo dataset in R. The dataset contains the fourteen U.S. economic time series used by Nelson Plosser. 
+
+```{r,warning=FALSE}
+library(tseries)
+data(NelPlo)
+head(NelPlo)
+```
+
+Because we apply univariate time series analysis, we only use one of the variables of NelPlo dataset. For example, let us use stock prices. 
+
+As it is seen, there exists missing values in stock price variable so we firstly omit the NA values from the data
+
+```{r}
+stock = ts(na.omit(NelPlo[, "stock.prices"]))
+library(forecast)
+autoplot(stock,main="Change of Stock Prices over time")
+```
+
+Time series plot shows that there is an increasing trend so the stock prices series are not stationary. **Time series plot shows that the mean of stock prices is not equal 0**
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(stock)
+p2<-ggPacf(stock)
+grid.arrange(p1,p2,nrow=1)
+```
+
+ACF shows slow decay This is indicator of nonstationary.
+
+Now, I would like to test whether it has unit root or not using ADF test.
+
+Before applying ADF test, find the mean of the series.
+
+```{r}
+mean(stock)
+```
+
+Because time series plot of the process shows that the mean of stock prices is not 0 or close to 0. In such cases, we will prefer to use **ADF test with c**
+
+In `adfTest()`, type="c" and lags=1 should be written.
+
+**Note :** The reason why I select lags=1 is that only 1st lag is significant in PACF. 
+
+```{r}
+#install.packages("fUnitRoots")
+library(fUnitRoots) #call library from CRAN
+adfTest(stock, lags=1, type="c") 
+```
+
+Since p value is greater than α=0.05 , we fail to reject $H_0$: The series is not stationary
+
+It means that we don’t have enough evidence to claim that we have a stationary system.
+
+Now, we add trend term to the model and test the hypothesis that.
+
+- $H_0$ : There is a stochastic trend  & $H_1$ : There is a deterministic trend.
+
+```{r}
+adfTest(stock, lags=1, type="ct") 
+```
+
+Since p value is greater than α=0.05 , we fail to reject H0. It means that we have non stationary system having stochastic trend. Therefore, we apply differencing using `diff` function.
+
+```{r}
+library(ggplot2)
+dif.stock=diff(stock)
+autoplot(dif.stock)+labs(title="TS Plot of Series with a regular differencing")
+```
+
+The process looks like stationary around mean 0. Now, we want to be sure by applying unit root test.
+
+When you apply ADF test on differenced series, use unit root test with no drift aka constant term, **i.e type="nc"**. Differencing makes the constant part zero.
+
+```{r,warning=FALSE}
+adfTest(dif.stock, type="nc")
+```
+
+Since p value is less than $\alpha$, we reject $H_0$. We have enough evidence to conclude that differenced series are stationary. 
+
+**IMPORTANT:** Because the series is stationary, do not need to apply ADF with type="ct"
+
+Let’s check the process with PP Test and compare the results
+
+```{r}
+library(tseries)
+pp.test(stock)
+```
+
+Since p value is greater than α=0.05 , we fail to reject H0
+. It means that we don’t have enough evidence to claim that we have a stationary system.
+
+```{r}
+pp.test(dif.stock) #differenced series
+```
+
+Since p value is less than α, we reject H0. We can conclude that the differenced series is stationary.
+
+**Exercise:** Let us apply KPSS test for stock price series
+
+```{r}
+kpss.test(stock,null="Level")
+```
+
+```{r}
+kpss.test(stock,null="Trend")
+```
+
+According to KPSS test the series has stochastic trend.
+
+```{r}
+kpss.test(diff(stock),null="Level")
+```
+
+Differenced series is stationary
+
+Now, let us decide the name of the process using ACF/PACF, EACF and Minic table
+
+<span style="color:red">**1. ACF/PACF**</span> 
+
+```{r , warning=FALSE}
+library(gridExtra)
+p1<-ggAcf(dif.stock)
+p2<-ggPacf(dif.stock)
+grid.arrange(p1,p2,nrow=1)
+```
+
+By looking at both plots, we can suggest ARIMA(1,1,1).
+
+<span style="color:red">**2. EACF**</span> 
+
+```{r}
+library(TSA)
+eacf(dif.stock)
+```
+
+ARIMA(2,1,2)
+
+<span style="color:red">**3. Minic Table**</span> 
+
+```{r}
+#install.packages("caschrono")
+library(caschrono)
+armaselect(dif.stock)
+```
+
+Select the model with minimum sbc.
+
+ARIMA(0,1,0)
+
+
+<span style="color:red">**3.auto.arima**</span> 
+
+```{r}
+library(forecast)
+auto.arima(stock) #original series 
+```
+
+ARIMA(0,1,1)
+
+

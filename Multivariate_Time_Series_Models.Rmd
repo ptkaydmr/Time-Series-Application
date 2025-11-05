@@ -1,0 +1,591 @@
+---
+title: "Recitation 13"
+author: "STAT 497 & IAM 526"
+date: "5 January 2024"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Diagnostic Check For VAR Model
+
+**Example:** We use Canada macroeconomic time series data. The original time series are published by the OECD. The sample range is from the 1stQ 1980 until 4thQ 2000. The variables are as follows:
+
+- prod is used as a measure of labour productivity; 
+
+- e is used for employment; 
+
+- U is the unemployment rate and 
+
+- rw assigns the real wage.
+
+```{r}
+library(vars)
+data(Canada)
+Canada
+```
+
+The dataset is quarterly series and it consists of 4 variables which are prod,u,rw,e. If you are interested in multivariate dataset in time series analysis, the class of your object must be `mts`
+
+```{r}
+class(Canada)
+```
+
+Draw the plot of the series and make an interpretation.
+
+```{r}
+library(forecast)
+p1<-autoplot(Canada[,1])
+p2<-autoplot(Canada[,2])
+p3<-autoplot(Canada[,3])
+p4<-autoplot(Canada[,4])
+library(gridExtra)
+grid.arrange(p1,p2,p3,p4,nrow=2)
+
+```
+It is seen that all of the series are non-stationary.Both income and consumption have increasing pattern. It can be also said that these two series have similar behaviors.
+
+After drawing the plot of the series, it is suggested to examine ACF and PACF of variables to be able to sure about the existence of non-stationarity.
+
+```{r}
+p1<-ggAcf(Canada[,1])
+p2<-ggPacf(Canada[,1])
+grid.arrange(p1,p2,nrow=1)
+```
+
+```{r}
+p1<-ggAcf(Canada[,2])
+p2<-ggPacf(Canada[,2])
+grid.arrange(p1,p2,nrow=1)
+```
+As you see, both of the series are non-stationary.
+
+```{r}
+adf1=summary(ur.df(Canada[,"prod"]))
+adf1
+```
+
+```{r}
+adf2=summary(ur.df(diff(Canada[,"prod"])))
+adf2
+```
+
+**Building VAR Model**
+
+In this example, we will consider two related time series at the same time. To model these variables, we merge these two variables into same dataset. Then, we should develop a multivariate time series model, which is VAR Model, using this created dataset.
+
+In order to build VAR model in R `vars` package is used.
+
+```{r}
+#install.packages("vars")
+library(vars)
+```
+
+After having dataset and calling the library from the CRAN. We are ready to fit the model. However, we need to determine order of the model at first.
+
+The best way to determine lag order of VAR model is usage of VARselect() function. We use information criteria to select the number.
+
+**Arguments**
+
+y : Data item containing the endogenous variables
+
+lag.max : Integer for the highest lag order (default is lag.max = 10).
+
+type : Type of deterministic regressors to include.
+
+```{r}
+varselect=VARselect(Canada,lag.max=8,type="both") #define the order of VAR model
+varselect$selection
+```
+
+According to the SC(n), which is more conservative criteria, the empirical optimal lag order is 1.
+
+After deciding optimal lag number, we can estimate VAR(1) model using VAR() function.
+
+**Arguments of VAR function**
+
+y : Data item containing the endogenous variables
+
+p : Integer for the lag order (default is p=1).
+
+type : Type of deterministic regressors to include.
+
+```{r}
+# Use VAR(2) with no contemporaneous parameters 
+
+var_model=VAR(Canada,p=1,type="const")
+summary(var_model)
+
+```
+The estimated model outputs are given above. After fitting the model, the first thing we should do is to check the stability of the system. To do so, we need to look at the eigenvalues of companion matrix. If the all eigenvalues are less than 1, then we can say that that the model is stable.
+
+```{r}
+roots(var_model) #helps to calculate the eigenvalue
+```
+
+Since all eigenvalues are less than 1, the system is stable. (One of them is close to 1, but to provide an ease in the analysis, we’ll not make it problem.) However, the model output above shows that there are some components that do not contribute the model significantly. In this case, the restricted model can be considered and thereby you can verify your significant model and also you can eliminate the insignificant regressors simultaneously, if you have.
+
+
+```{r}
+res_var_model=restrict(var_model,method="ser",thresh=2) #we prefer ser method
+#method : A character, choosing the method
+#thresh : If method ser: the threshhold value for the t-statistics.
+res_var_model$restrictions
+
+```
+This output show that which lag regressors are significant for our endogenous variable. For example, productivity at lag 1 and unemployment at lag 1 contributes to the model of consumption.
+
+If you find out the coefficients of significant regressors, the following function must be used.
+
+```{r}
+Acoef(res_var_model) 
+```
+It is also possible to obtain these two outputs together using summary function.
+
+```{r}
+summary(res_var_model)
+```
+It is seen that both models are significant and all regressors in the both models are also significant due to having small p values.
+
+After checking significancy, let’s check stability of the system by considering eigenvalues.
+
+```{r}
+roots(res_var_model)
+```
+
+It is seen that the model is stable since all eigenvalues are less than 1.
+
+By using plot function, we can obtain residuals plot which is helpful for diagnostic checking.
+
+```{r message=FALSE}
+plot(res_var_model,names="prod")
+```
+
+```{r}
+plot(res_var_model,names="rw")
+```
+
+```{r}
+plot(res_var_model,names="U")
+```
+```{r, error=FALSE}
+plot(res_var_model,names="e")
+```
+<span style="color:darkred">**Diagnostic Checking**</span> 
+
+Like our usual AR(I)MA models, we need to check 3 main assumptions considering the model residuals.
+
+1. **Normality**
+
+Jarque Bera test is used to check normality for VAR model residuals by testing the following hypothesis. 
+
+- $H_{0}$: Residuals are normally distributed.
+
+- $H_{1}$: Residuals are not normally distributed.
+
+This test checks multivariate skewness and kurtosis as well as multivariate normality.
+
+```{r}
+# testing for normality ----
+norm <- normality.test(res_var_model, multivariate.only = TRUE)
+norm
+```
+Since p value is less than α
+, the residuals do not follow normal distribution.
+
+2. **Serial Autocorrelation**
+
+We can consider Portmanteau test or Breusch Godfrey test to test serial correlation in the residuals of VAR model by considering and testing following hypothesis.
+
+- $H_{0}$: There is no serial autocorrelation between the residuals.
+
+- $H_{1}$: There is serial autocorrelation between the residuals.
+
+
+```{r}
+#test for serial correlation
+ser1=serial.test(res_var_model,lags.pt=12,type="PT.asymptotic")
+#type=PT.asymptotic fits portmanteu test
+ser1
+```
+
+```{r}
+#test for serial correlation
+ser2=serial.test(res_var_model,lags.bg=12,type="BG")
+#type=BG fits breusch-godfrey test.
+ser2
+```
+Both portmanteau and breusch godfrey test show that there is no autocorrelation problem among the residuals. 
+
+3. **Heteroscedasticty**
+
+The last assumption is heteroscedasticity meaning that the model variance is changing overtime.
+
+ARCH-LM (Arch Lagrange Multiplier) test is used to check the existence of heteroscedasticity in the residuals by testing the following hypothesis.
+
+- $H_{0}$: There is no heteroscedasticity.
+
+- $H_{1}$: There is heteroscedasticity.
+
+```{r}
+# testing heteroscedasticity ----
+arch <- arch.test(res_var_model, lags.multi = 8, multivariate.only = TRUE)
+arch
+```
+Since p value is greater than alpha=0.05
+, we fail to reject the null hypothesis indicating that there is no heteroscedasticity problem. That means the model variance is constant over time.
+
+**Note:** If we reject the null hypothesis we’ll say that The volatility must be modelled and consider multivariate G/ARCH models
+
+<span style="color:darkred">**Forecasting**</span> 
+
+In order to obtain forecasts from the estimated VAR model `predict()` function is used.
+
+```{r}
+## Forecasting with the VAR model ====
+predictions <- predict(res_var_model, n.ahead = 12, ci = 0.95)
+predictions
+```
+The output above shows the 12 ahead forecast values for e, prod , rw and u  with their confidence interval. In order to visualize these forecast values, plot function is used.
+
+```{r}
+plot(predictions, names = "prod",main="12 ahead Forecast for Labor productivity")
+
+```
+
+```{r}
+plot(predictions, names = "e",main="12 ahead Forecast for Employment")
+
+```
+
+```{r}
+plot(predictions, names = "U",main="12 ahead Forecast for Unemployment")
+
+```
+```{r}
+plot(predictions, names = "rw",main="12 ahead Forecast for real wage")
+
+```
+
+Additionally, you can draw fan chart, which joins a line graph for observed past data, and a range area chart for future predictions, for your forecast values
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "prod")
+```
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "U")
+```
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "e")
+```
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "rw")
+```
+
+
+# Granger Causality
+
+<span style="color:darkred">**Granger Causality**</span> 
+
+Granger causality is a statistical hypothesis test used to determine whether one time series can be used to predict another time series. It is named after Clive Granger, who won the Nobel Prize in Economics in 2003 for his work on time series analysis. The basic idea is that if variable X Granger-causes variable Y, then past values of X should contain information that helps predict Y.
+
+Assume that we have two time series called $X_t$ and $Y_t$
+
+If $X_t$ causes $Y_t$
+
+- $X_t$ changes at first and it effects the $Y_t$
+
+- $Y_t$ does not have any impact on forecasts of $X_t$
+
+
+How to test this relationship formally in R?
+
+We use `granger_causality()` function in `bruceR` package
+
+For Granger Causality test, we consider the following hypothesis.
+
+- $H_0$: X does not granger cause Y
+
+- $H_1$: X granger cause Y.
+
+**Example:**
+
+```{r}
+#load lmtest package
+library(lmtest)
+
+#load ChickEgg dataset
+data(ChickEgg)
+
+#view first six rows of dataset
+head(ChickEgg)
+```
+```{r}
+var=VAR(ChickEgg,p=3,type="const")
+ causality(var, cause = "egg")
+```
+```{r}
+ causality(var, cause = "chicken")
+
+```
+
+# Cointergration and Vector Error Correction Model
+
+<span style="color:darkred">**Remainder : Orders of Integration**</span> 
+
+In a univariate case, when a time series $Y_t$ has a unit root, $Y_t$ is integrated of order one. This is often denoted by $Y_t∼I(1)$
+. We simply say that $Y_t$ is $I(1)$ . 
+
+- If $Y_t∼I(1)$ , then $ΔY_t∼I(0)$
+
+In many time series, integrated processes are considered together and they form equilibrium relationships. These leads to the concept of cointegration.
+The idea behind the cointegration is that although multivariate time series is integrated, certain linear transformations of the time series may be stationary
+
+<span style="color:darkred">**Cointegration and Vector Error Correction Model**</span> 
+
+When $X_t$ and $Y_t$ are $I(1)$ and if there is a $\theta$ such that $Y_t-\theta X_t$ is $I(0)$, then $X_t$
+ and $Y_t$ are cointegrated. Put differently, cointegration of $X_t$ and $Y_t$
+ means that $X_t$ and $Y_t$ have the same or a common stochastic trend and that this trend can be eliminated by taking a specific difference of the series such that the resulting series is stationary. R functions for cointegration analysis are implemented in the package `urca` (2008). Also, you can consider `tsDyn` package for such implementation. (2020)
+
+If two $I(1)$ (can be or more than two) time series, say $X_t$ and $Y_t$
+, are cointegrated, their linear combination are stationary and can be modeled in VAR which is augmented $Y_{t-1}-\theta X_{t-1}$. This is called a vector error correction model (VECM) and $Y_t-\theta X_t$
+ is called the error correction term. Lagged values of the error correction term are useful for predicting $ΔX_t$
+ and/or $ΔY_t$
+
+There are multiple ways to estimate VEC models. A first approach would be to use ordinary least squares, which yields accurate result, but does not allow to estimate the cointegrating relations among the variables. The estimated generalised least squares (EGLS) approach would be an alternative. However, the most popular estimator for VECMs seems to be the maximum likelihood estimator of Johansen (1995), which is implemented in R by the `ca.jo` function of the urca package of Pfaff (2008a), as stated above.
+
+**Example 1**
+
+Please use equities.csv data set. The data set has three columns, EWA, EWC and IGE, which represents daily observations for baskets of equities for the Australian and Canadian economies and basket of natural resource stocks, respectively.
+
+**(= Note that Rob Hyndman says that the easiest approach for daily data is to simply set the frequency attribute to 7)**
+
+```{r}
+equities=ts(read.csv("equities.csv")[,2:4],frequency = 7)
+head(equities)
+```
+Lets draw the time series plot of the variables.
+
+```{r,warning=FALSE}
+#install.packages("ggthemes")
+#install.packages("ggfortify")
+library(forecast)
+library(ggthemes)
+library(ggplot2)
+library(gridExtra)
+library(ggfortify)
+plot1=autoplot(equities[,1])+labs(title="TS Plot of EWA")
+plot2=autoplot(equities[,2])+labs(title="TS Plot of EWc")
+plot3=autoplot(equities[,3])+labs(title="TS Plot of IGE")
+grid.arrange(plot1,plot2,plot3,ncol=1)
+```
+
+
+The plot shows that three of the interest series seem to have the same long-run behavior. They share a common stochastic trend which is an indication of cointegration.
+
+To perform the respective unit root tests on these variables we proceed with the general to specific procedure for the augmented Dickey-Fuller test by considering the following hypothesis.
+
+- $H_0$ : There is a unit root
+
+- $H_1$ : There is no unit root.
+
+```ur.df(y, type = c("none", "drift", "trend"), lags = 1, selectlags = c("Fixed", "AIC", "BIC")) ```
+
+**Arguments**
+
+- y : Vector to be tested for a unit root.
+
+- type : Test type, either “none”, “drift” or “trend”.
+
+- lags : Number of lags for endogenous variable to be included.
+
+- selectlags : Lag selection can be achieved according to the Akaike “AIC” or the Bayes “BIC” information criteria.
+
+Note that you can use other unit root tests such as PP test or other R functions for ADF such as adf.test to check existence of unit root.
+
+**Unit Root Test for EWA**
+
+```{r}
+library(vars)
+summary(ur.df(equities[,1]))
+```
+
+In order to make a decision in this output, we will look at the p value of **z.lag.1** term. If the p-value of this term is greater than alpha, we fail to reject H0. Otherwise, we reject H0
+
+
+Since p value of the interest is greater than $α=0.05$, we fail to reject H0
+. Therefore, we can say that there exists unit root in EWA.
+
+```{r}
+summary(ur.df(diff(equities[,1],7)))
+```
+
+If we take the first order difference of the series, then unit root problem is solved. Therefore, it is proven that EWA is integrated of order 1. That is, $EWA∼I(1)$
+
+**Unit Root Test for EWC**
+
+```{r}
+summary(ur.df(equities[,2]))
+```
+Since p value of the interest is greater than $α=0.05$
+, we fail to reject H0
+. Therefore, we can say that there exists unit root in EWC.
+
+```{r}
+summary(ur.df(diff(equities[,2],7)))
+```
+If we take the first order difference of the series, then unit root problem is solved. Therefore, it is proven that EWC is integrated of order 1. That is, $EWC∼I(1)$
+
+**Unit Root Test for IGE**
+
+```{r}
+summary(ur.df(equities[,3]))
+```
+
+Since p value of the interest is greater than $α=0.05$, we fail to reject H0. Therefore, we can say that there exists unit root in EWC.
+
+```{r}
+summary(ur.df(diff(equities[,3],7)))
+```
+
+If we take the first order difference of the series, then unit root problem is solved. Therefore, it is proven that IGE is integrated of order 1. That is, $IGE∼I(1)$
+
+At the end, we conclude the all of the variables are integrated of the order I(1).
+
+**Estimate the model**
+
+To estimate the model we combine all the endogenous variables in the order that is consistent with Breitung, et al. (2004), where we have EWA, EWC, IGE. We then consider the information criteria that is used to determine the lag order.
+
+```{r}
+library(vars)
+VARselect(equities,lag.max = 7, type = "both")
+```
+To select the lag order for VAR model, HQ and SC criterias are based due to being more conservative ones. So, the lag order for VAR model is 2.
+
+```{r}
+var_model <- VAR(equities, p = 2, type = "const")
+summary(var_model)
+```
+The estimated model outputs are given above. After fitting the model, the first thing we should do is to check the stability of the system. To do so, we need to look at the eigenvalues of companion matrix. If the all eigenvalues are less than 1, then we can say that that the model is stable.
+
+```{r}
+roots(var_model)
+
+```
+
+Since all eigenvalues are less than 1, the system is stable.
+
+<span style="color:darkred">**Check Model Assumption**</span> 
+
+1. **Normality**
+
+- $H_{0}$: Residuals are normally distributed.
+
+- $H_{1}$: Residuals are not normally distributed.
+
+```{r}
+normality.test(var_model,multivariate.only = T)
+```
+
+The model residuals do not follow normal distribution because of small p-values causing to be rejection of null hypothesis.
+
+2. **Serial AutoCorrelation**
+
+- $H_{0}$: There is no serial autocorrelation between the residuals.
+
+- $H_{1}$: There is serial autocorrelation between the residuals.
+
+```{r}
+serial.test(var_model,lags.pt=14,type="PT.asymptotic")
+```
+
+Since p value is less than α
+, we reject H0
+. Therefore, we dont have enough evidence to claim that we have independent residuals.
+
+3. **Heteroscedasticity**
+
+- $H_{0}$: There is no heteroscedasticity.
+
+- $H_{1}$: There is heteroscedasticity.
+
+```{r}
+arch.test(var_model,lags.single = 14)
+```
+
+It is seen that we have heteroscedasticity problem, because the p value of ARCH test is less than $α$.
+
+In this case, we need to consider Multivariate (G)ARCH model :D
+
+After creating VAR model, to check whether the variables are cointegrated or not, we will use **Johansen Trace** test. The test allows us to determine if three or more time series are cointegrated. We will then form a stationary series by taking a linear combination of the underlying series.
+
+In this test The null hypothesis of $r=0$
+ means that there is no cointegration at all. A rank $r>0$
+ implies a cointegrating relationship between two or possibly more time series.
+ 
+```ca.jo(x, type = c("eigen", "trace"), ecdet = c("none", "const", "trend"), K = 2, spec=c("longrun", "transitory"), season = NULL, dumvar = NULL)```
+
+**Arguments**
+
+- x :Data matrix to be investigated for cointegration.
+
+- type :The test to be conducted, either ‘eigen’ or ‘trace’.
+
+- ecdet : Character, none for no intercept in cointegration, constant for constant term in cointegration and trend for trend variable in cointegration. ecdet refers to whether to use a constant or drift term in the model
+
+- K : The lag order of the series (levels) in the VAR.
+
+- spec :Determines the specification of the VECM, see details in R help menu.
+
+```{r}
+jotest=ca.jo(equities, type="trace", K=2, ecdet="none", spec="longrun")
+summary(jotest)
+```
+
+When comparing the test statistics to the critical value at the 5% significance level, we note that
+
+For the null hypothesis of $r=0$ , the test statistic, 34.64, is greater than the critical value, 31.52, so we reject H0. It means we have at least one cointegrating vector.
+
+For the null hypothesis of $r≤1$, the test statistic, 16.83, is less than the critical value, 17.95, so we fail to reject H0.
+Since we fail to reject H0, we do not need to look at the other values. Therefore, for VAR(2) model it suggests that there is one cointegrating vector.
+
+After detection of cointegration relationship, we are able to fit **Vector Error Correction Model**.
+
+```cajorls(z, r = 1, reg.number = NULL)```
+
+**Arguments**
+
+- z : An object of class ca.jo or cajo.test.
+
+- r : An integer, signifying the cointegration rank.
+
+- reg.number : The number of the equation in the VECM that should be estimated or if set to NULL (the default), all equations within the VECM are estimated.
+
+```{r}
+jotest.r1=cajorls(jotest,r=1)
+jotest.r1 #giving VECM estimates
+```
+
+`$beta` vector in this output is cointegration vector which makes the series stationary if it is multiplied with the series.
+
+Adjustment parameters are estimated as α = (-0.006852, 0.023232,0.030311).
+Adjustment parameters α1 and α2 determine the speed of return to long run equilibrium.
+
+```{r} 
+res =vec2var(jotest,r=1) # An object of formal class 'ca.jo' is transformed to a VAR in level presentation
+res
+```
+```{r}
+predictions = predict(res, n.ahead=12, ci=0.95)
+plot(predictions)
+```
+
+
+
+

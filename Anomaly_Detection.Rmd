@@ -1,0 +1,168 @@
+---
+title: "Recitation 9"
+author: "STAT 497 & IAM 526"
+date: "08 December 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Anomaly Detection
+
+Anomaly detection is a process in Data Science that deals with identifying data points that deviate from a dataset’s usual behavior. Anomalous data can indicate critical incidents, such as financial fraud, a software issue, or potential opportunities, like a change in end-user buying patterns. 
+
+**The entire process of Anomaly Detection for a time-series takes place across 3 steps:**
+
+- Decompose the time-series into the underlying variables; Trend, Seasonality, Residue.
+
+- Create upper and lower thresholds with some threshold value
+
+- Identify the data points which are outside the thresholds as anomalies.
+
+<span style="color:red">**Example**</span> 
+
+The dataset shows total household electricity consumption by dwelling type (in GWh)
+
+In this exercise, we are going to work with  a package for time series anomaly detection in R: `anomalize`. This requires that the object be created as a time tibble, so we will load the tibble packages too. Let us first install and load these libraries.
+
+```{r, warning=FALSE}
+#pkg <- c('tidyverse','tibbletime','anomalize','timetk')
+#install.packages(pkg)
+library(tidyverse)
+library(tibbletime)
+library(anomalize)
+```
+
+Now,  Let us load the txt file into an R dataframe.
+
+```{r}
+df<-read.table("electricity.txt",header=TRUE,sep=",")
+print(head(df))
+print(tail(df))
+```
+**Data Processing**
+
+Firstly, let us look the structure of df data
+
+```{r}
+str(df)
+```
+
+Before we can apply any anomaly algorithm on the data, we have to change it to a date format.
+
+The ‘month’ column is originally in factor format with many levels. Let us convert it to a date type and select only relevant columns in the dataframe.
+
+```{r}
+# Change Factor to Date format
+df$month <- paste(df$month, "01", sep="-")
+# Select only relevant columns in a new dataframe
+df$month <- as.Date(df$month,format="%Y-%m-%d")
+```
+
+We extract **overall** variable and month using `select()`
+```{r}
+df <- df %>% select(month,overall)
+```
+
+The `anomalize` package enables a workflow for detecting anomalies in data. The main functions are as follows:
+
+- `time_decompose()`
+
+- `anomalize()`
+
+- `time_recompose()`
+
+In order to apply these functions, data should be in **tibble** or **tbl_time** format. Hence,
+we convert df to a tibble format
+
+```{r}
+# Convert df to a tibble
+df <- as_tibble(df)
+class(df)
+```
+
+```{r}
+head(df)
+```
+
+**Time Series Decomposition with Anomalies**
+
+One of the important things to do with Time Series data before starting with Time Series forecasting or Modelling is Time Series Decomposition where the Time series data is decomposed into Seasonal, Trend and remainder components. `anomalize()` has got a function `time_decompose()` to perform the same. Once the components are decomposed, anomalize can detect and flag anomalies in the decomposed data of the reminder component which then could be visualized with `plot_anomaly_decomposition()` .
+
+
+```{r}
+df %>% 
+  time_decompose(overall, method = "stl", frequency = "auto", trend = "auto") %>%
+  anomalize(remainder, method = "gesd", alpha = 0.05, max_anoms = 0.2) %>%
+  plot_anomaly_decomposition()
+```
+
+
+As you can see from the above code, the decomposition happens based on ‘stl’ method which is the common method of time series decomposition but if you have been using Twitter’s AnomalyDetection, then the same can be implemented in anomalize by combining `time_decompose(method = “twitter”)` with `anomalize(method = "gesd")`. Also the ‘stl’ method of decomposition can also be combined with `anomalize(method = "iqr")` for a different IQR based anomaly detection.
+
+**Anomaly Detection**
+
+Anomaly Detection and Plotting the detected anomalies are almost similar to what we saw above with Time Series Decomposition. It’s just that decomposed components after anomaly detection are recomposed back with `time_recompose()` and plotted with `plot_anomalies()` . The package itself automatically takes care of a lot of parameter setting like index, frequency and trend, making it easier to run anomaly detection out of the box with less prior expertise in the same domain.
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder) %>%
+  time_recompose() %>%
+  plot_anomalies(time_recomposed = TRUE, ncol = 3, alpha_dots = 0.5)
+```
+
+
+It could be very well inferred from the given plot how accurate the anomaly detection is finding out the electricity consumption increases sharply in the June 2020.
+
+**Extracting the Anomalous Data Points**
+
+Now, we can extract the actual datapoints which are anomalies. For that, the following code can be run.
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder) %>%
+  time_recompose() %>%
+  filter(anomaly == 'Yes')
+```
+
+
+**Adjusting Alpha and Max Anoms**
+
+The alpha and max_anoms are the two parameters that control the `anomalize()` function. 
+
+- **Alpha :** We can adjust alpha, which is set to 0.05 by default. By default, the bands just cover the outside of the range. If we decrease alpha, it increases the bands making it more difficult to be an outlier.
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder,alpha=0.05) %>%
+  time_recompose() %>%
+  plot_anomalies(time_recomposed = TRUE, ncol = 3, alpha_dots = 0.5)
+```
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder,alpha=0.5) %>%
+  time_recompose() %>%
+  plot_anomalies(time_recomposed = TRUE, ncol = 3, alpha_dots = 0.5)
+```
+- **Max Anoms :** The max_anoms parameter is used to control the maximum percentage of data that can be an anomaly. Let’s adjust alpha = 0.3 so pretty much anything is an outlier. Now let’s try a comparison between max_anoms = 0.2 (20% anomalies allowed) and max_anoms = 0.05 (5% anomalies allowed).
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder,alpha=0.3,max_anoms = 0.02) %>%
+  time_recompose() %>%
+  plot_anomalies(time_recomposed = TRUE, ncol = 3, alpha_dots = 0.5)
+```
+
+```{r}
+df %>% 
+  time_decompose(overall) %>%
+  anomalize(remainder,alpha=0.3,max_anoms = 0.05) %>%
+  time_recompose() %>%
+  plot_anomalies(time_recomposed = TRUE, ncol = 3, alpha_dots = 0.5)
+```

@@ -1,0 +1,412 @@
+---
+title: "Recitation 12"
+author: "STAT 497 & IAM 526"
+date: "29 December 2023"
+output:
+  rmdformats::readthedown:
+    code_folding: show
+---
+
+# Prophet Model
+
+<span style="color:darkred">**Prophet Model**</span> 
+
+- This is a forecasting method developed and released by Facebook. 
+
+- It works with the time series that have strong seaonal effects and several seasons of historical data. 
+
+- It’s an additive decomposed model. In other words, it defines time series as the summation of the components trend, seasonality and holidays that helps in making more accurate predictive models with these constraints. 
+
+- It does not require a high level of expertize in the implementation but produces accurate and fast forecasts 
+
+To create prophet model, use prophet package from CRAN.
+
+```{r, warning=FALSE}
+#install.packages("prophet")
+library(prophet)
+```
+
+We consider usmelec data set under `fpp` containing monthly total electricity net generation from January 1973 to October 2010 in USA
+
+```{r,warning=FALSE}
+library(fpp)
+data(usmelec)
+usmelec
+```
+
+```{r}
+library(ggplot2)
+autoplot(usmelec,main="TS Plot of Total Monthly Electricity Net Generation",color="red")+theme_minimal()
+```
+
+It is seen that it has seasonal behaviour over time and represents increasing pattern. Since it’s a monthly series, we will store last 12 observation as test data.
+
+```{r}
+usmelec_train<-window(usmelec,end=c(2009,10))
+usmelec_test<-window(usmelec,start=c(2009,11))
+usmelec_test
+```
+
+**!!** We cannot apply prophet model onto this series because in `prophet()` function,  the data must follow the format of two columns, where column one equals ds (the date and time stamp) and column two equals y (the variable of study). Therefore, we need to convert usmelec_train, ts object, into the data frame first. Then it’ll be prophet object.
+
+
+```{r}
+usmelec_train
+```
+```{r}
+length(usmelec_train)
+```
+
+Let’s start by generating time vector. Remember that the train set is between January 1973/October 2009
+
+```{r}
+ds<-c(seq(as.Date("1973/01/01"),as.Date("2009/10/01"),by="month"))
+df<-data.frame(ds,y=as.numeric(usmelec_train))
+head(df)
+```
+
+Now, we can fit default prophet model.
+
+```{r}
+m <- prophet(df)
+```
+
+```{r}
+future<-make_future_dataframe(m,periods = 12,freq='month') #periods 12, since it's a monthly series.
+tail(future,24)
+```
+
+```{r}
+dim(df)
+```
+
+```{r}
+dim(future)
+```
+
+As you see, we set the forecast horizon using `make_future_dataframe`
+
+Unlike the classical time series method, the forecasts from prophet model are obtained via `predict` function where future object is the x value. After obtaining the forecast value, we can represent, we would create an additional vector with the following columns namely: `yhat`, `yhat_lower` and `yhat_upper`. These variables represent the predicted value, lower predicted and upper predicted values respectively.
+
+```{r}
+forecast <- predict(m, future)
+tail(forecast[c('ds', 'yhat', 'yhat_lower', 'yhat_upper')],12)
+```
+
+Then, you can draw the forecast plot of prophet model.
+
+```{r}
+plot(m, forecast)
+```
+
+Above graph shows the forecasted values of the data where, Black dots refers to the original data, Dark blue line refers to the predicted value(yhat), and Light blue area indicates the yhat_upper and yhat_lower value.
+
+We can also plot the components of the series `prophet_plot_components` function to see the forecast broken down into trend, and yearly seasonality.
+
+```{r}
+prophet_plot_components(m, forecast)
+```
+
+If it is necessary, you can also draw an interactive forecast plot based on `dygraphs` package.
+
+
+```{r}
+library(dygraphs)
+dyplot.prophet(m, forecast)
+```
+
+Lastly, let us calculate accuracy measures of prophet model
+
+```{r}
+accuracy(tail(forecast$yhat,12),usmelec_test)
+```
+
+# Vector Autoregressive Model
+A vector autoregression (VAR) model is a statistical model used to describe the linear interdependence among multiple time series variables. It is a generalization of the univariate autoregressive model (AR model) to multiple time series variables. In a VAR model, each variable is a linear function of its past values and the past values of all the other variables. The model can be written as:
+
+$Y_t = \beta_{10}+ \beta_{11} Y_{t-1} + \beta_{12} Y_{t-2} + ... + \beta_{1p} Y_{t-p} + \gamma_{11}X_{t-1} + ...+ \gamma_{1p}X_{t-p}+ u_{1t}$
+
+$X_t = \beta_{20}+ \beta_{21} Y_{t-1} + \beta_{22} Y_{t-2} + ... + \beta_{2p} Y_{t-p} + \gamma_{21}X_{t-1} + ...+ \gamma_{2p}X_{t-p}+ u_{2t}$
+
+where $Y_t$ is a vector of the time series variables at time t, $\beta_{11}$ is a matrix of the autoregressive coefficients, and $u_{1t}$ is a vector of the error terms at time t. The error terms are assumed to be white noise, meaning that they are independently and identically distributed with mean zero and constant variance.
+
+One advantage of VAR models is that they can capture the interdependence between multiple time series variables. They are widely used in economics, finance, and other fields for forecasting, impulse response analysis, and other applications.
+
+
+**Example:** We use Canada macroeconomic time series data. The original time series are published by the OECD. The sample range is from the 1stQ 1980 until 4thQ 2000. The variables are as follows:
+
+- prod is used as a measure of labour productivity; 
+
+- e is used for employment; 
+
+- U is the unemployment rate and 
+
+- rw assigns the real wage.
+
+```{r}
+library(vars)
+data(Canada)
+Canada
+```
+
+The dataset is quarterly series and it consists of 4 variables which are prod,u,rw,e
+
+If you are interested in multivariate dataset in time series analysis, the class of your object must be `mts`
+
+```{r}
+class(Canada)
+```
+
+Draw the plot of the series and make an interpretation.
+
+```{r}
+library(forecast)
+library(ggplot2)
+autoplot(Canada)+theme_minimal()
+```
+
+```{r}
+p1<-autoplot(Canada[,1])
+p2<-autoplot(Canada[,2])
+p3<-autoplot(Canada[,3])
+p4<-autoplot(Canada[,4])
+library(gridExtra)
+grid.arrange(p1,p2,p3,p4,nrow=2)
+
+```
+
+It is seen that all of the series are non-stationary.Both income and consumption have increasing pattern. It can be also said that these two series have similar behaviors.
+
+After drawing the plot of the series, it is suggested to examine ACF and PACF of variables to be able to sure about the existence of non-stationarity.
+
+```{r}
+p1<-ggAcf(Canada[,1])
+p2<-ggPacf(Canada[,1])
+grid.arrange(p1,p2,nrow=1)
+```
+
+```{r}
+p1<-ggAcf(Canada[,2])
+p2<-ggPacf(Canada[,2])
+grid.arrange(p1,p2,nrow=1)
+```
+
+As you see, both of the series are non-stationary.
+
+**Building VAR Model**
+
+In this example, we will consider two related time series at the same time. To model these variables, we merge these two variables into same dataset. Then, we should develop a multivariate time series model, which is VAR Model, using this created dataset.
+
+In order to build VAR model in R `vars` package is used.
+
+```{r}
+#install.packages("vars")
+library(vars)
+```
+
+After having dataset and calling the library from the CRAN. We are ready to fit the model. However, we need to determine order of the model at first.
+
+The best way to determine lag order of VAR model is usage of `VARselect()` function. We use information criteria to select the number.
+
+**Arguments**
+
+y : Data item containing the endogenous variables
+
+lag.max : Integer for the highest lag order (default is lag.max = 10).
+
+type : Type of deterministic regressors to include.
+
+```{r}
+varselect=VARselect(Canada,lag.max=8,type="both") #define the order of VAR model
+varselect$selection
+```
+
+According to the SC(n), which is more conservative criteria, the empirical optimal lag order is 1.
+
+After deciding optimal lag number, we can estimate VAR(1) model using VAR() function.
+
+**Arguments of VAR function**
+
+y : Data item containing the endogenous variables
+
+p : Integer for the lag order (default is p=1).
+
+type : Type of deterministic regressors to include.
+
+```{r}
+# Use VAR(2) with no contemporaneous parameters 
+
+p1ct=VAR(Canada,p=1,type="const")
+summary(p1ct)
+
+```
+The estimated model outputs are given above. After fitting the model, the first thing we should do is to check the stability of the system. To do so, we need to look at the eigenvalues of companion matrix. If the all eigenvalues are less than 1, then we can say that that the model is stable.
+
+```{r}
+roots(p1ct) #helps to calculate the eigenva
+```
+
+Since all eigenvalues are less than 1, the system is stable. (One of them is close to 1, but to provide an ease in the analysis, we’ll not make it problem.) However, the model output above shows that there are some components that do not contribute the model significantly. In this case, the restricted model can be considered and thereby you can verify your significant model and also you can eliminate the insignificant regressors simultaneously, if you have.
+
+**IMPORTANT NOTES:**If VAR is unstable; the impact of the shocks will never die-out (rather will explode). Unstable VAR implies that the variables entered in the system are non-stationary. Make them stationary first. Or alternatively, look for possible co-integration among the variable, and if observed , use VECM
+
+```{r}
+p1ct.ser=restrict(p1ct,method="ser",thresh=2) #we prefer ser method
+#method : A character, choosing the method
+#thresh : If method ser: the threshhold value  for the t-statistics.
+p1ct.ser$restrictions
+
+```
+This output show that which lag regressors are significant for our endogenous variable. For example, productivity at lag 1 and unemployment at lag 1 contributes to the model.
+
+If you find out the coefficients of significant regressors, the following function must be used.
+
+```{r}
+Acoef(p1ct.ser) 
+```
+It is also possible to obtain these two outputs together using summary function.
+
+```{r}
+summary(p1ct.ser)
+```
+It is seen that both models are significant and all regressors in the both models are also significant due to having small p values.
+
+After checking significancy, let’s check stability of the system by considering eigenvalues.
+
+```{r}
+roots(p1ct.ser)
+```
+
+It is seen that the model is stable since all eigenvalues are less than 1.
+
+By using plot function, we can obtain residuals plot which is helpful for diagnostic checking.
+
+```{r message=FALSE}
+plot(p1ct.ser,names="prod")
+```
+
+```{r}
+plot(p1ct.ser,names="rw")
+```
+
+```{r}
+plot(p1ct.ser,names="U")
+```
+```{r}
+plot(p1ct.ser,names="e")
+```
+<span style="color:darkred">**Diagnostic Checking**</span> 
+
+Like our usual AR(I)MA models, we need to check 3 main assumptions considering the model residuals.
+
+**Normality**
+
+Jarque Bera test is used to check normality for VAR model residuals by testing the following hypothesis. 
+
+- $H_{0}$: Residuals are normal.
+
+- $H_{1}$: Residuals are not normal.
+
+This test checks multivariate skewness and kurtosis as well as multivariate normality.
+
+```{r}
+# testing for normality ----
+norm <- normality.test(p1ct.ser, multivariate.only = TRUE)
+norm
+```
+Since p value is higher than α
+, the residuals follow normal distribution.
+
+**Serial Autocorrelation**
+
+We can consider Portmanteau test or Breusch Godfrey test to test serial correlation in the residuals of VAR model by considering and testing following hypothesis.
+
+- $H_{0}$: There is no serial autocorrelation.
+
+- $H_{1}$: There is serial autocorrelation.
+
+```{r}
+#test for serial correlation
+ser1=serial.test(p1ct.ser,lags.pt=12,type="PT.asymptotic")
+#type=PT.asymptotic fits portmanteu test
+ser1
+```
+
+```{r}
+#test for serial correlation
+ser2=serial.test(p1ct.ser,lags.bg=12,type="BG")
+#type=BG fits breusch-godfrey test.
+ser2
+```
+Both portmanteau and breusch godfrey test show that there is no autocorrelation problem among the residuals. 
+
+**Heteroscedasticty**
+
+The last assumption is heteroscedasticity meaning that the model variance is changing overtime.
+
+ARCH-LM (Arch Lagrange Multiplier) test is used to check the existence of heteroscedasticity in the residuals by testing the following hypothesis.
+
+- $H_{0}$: There is no heteroscedasticity.
+
+- $H_{1}$: There is heteroscedasticity.
+
+```{r}
+# testing heteroscedasticity ----
+arch <- arch.test(p1ct.ser, lags.multi = 8, multivariate.only = TRUE)
+arch
+```
+Since p value is greater than alpha=0.05
+, we fail to reject the null hypothesis indicating that there is no heteroscedasticity problem. That means the model variance is constant over time.
+
+**Note:** If we reject the null hypothesis we’ll say that The volatility must be modelled and consider multivariate G/ARCH models
+
+**Forecasting**
+
+In order to obtain forecasts from the estimated VAR model predict() function is used.
+
+```{r}
+## Forecasting with the VAR model ====
+predictions <- predict(p1ct.ser, n.ahead = 12, ci = 0.95)
+predictions
+```
+The output above shows the 12 ahead forecast values for Labor productivity,Employment , Unemployment and real wage  with their confidence interval. In order to visualize these forecast values, plot function is used.
+
+```{r}
+plot(predictions, names = "prod",main="12 ahead Forecast for Labor productivity")
+
+```
+
+```{r}
+plot(predictions, names = "e",main="12 ahead Forecast for Employment")
+
+```
+
+```{r}
+plot(predictions, names = "U",main="12 ahead Forecast for Unemployment")
+
+```
+```{r}
+plot(predictions, names = "rw",main="12 ahead Forecast for real wage")
+
+```
+
+Additionally, you can draw fan chart, which joins a line graph for observed past data, and a range area chart for future predictions, for your forecast values
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "prod")
+```
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "U")
+```
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "e")
+```
+
+```{r}
+# Fanchart for forecasts -
+fanchart(predictions, names = "rw")
+```
